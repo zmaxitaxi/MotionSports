@@ -1,4 +1,4 @@
-/** Tiny Web Audio cues — no asset files required. */
+import { createSprintSound } from '../core/sports/sprint/sound'
 
 type Cue = 'beep' | 'go' | 'stride' | 'finish' | 'win' | 'click'
 
@@ -16,6 +16,11 @@ function context(): AudioContext | null {
     ctx = new AC()
   }
   return ctx
+}
+
+export function startSprintSound() {
+  const audio = context()
+  if (audio) return createSprintSound(audio, audio.destination)
 }
 
 export function isMuted(): boolean {

@@ -1,3 +1,4 @@
+import { opponents, type Difficulty } from '../../core/shared/difficulty'
 import { FINISH_M } from './constants'
 import type { Stride } from './motion'
 
@@ -147,6 +148,7 @@ function rankPlaces(
 }
 
 export type SprintRaceOptions = {
+  difficulty?: Difficulty
   mode?: RaceMode
 }
 
@@ -156,6 +158,7 @@ export type SprintRaceOptions = {
  */
 export function createSprintRace(options: SprintRaceOptions = {}) {
   const mode: RaceMode = options.mode ?? 'solo'
+  const rival = opponents[options.difficulty ?? 'Medium']
   let running = false
   let elapsedMs = 0
 
@@ -170,19 +173,19 @@ export function createSprintRace(options: SprintRaceOptions = {}) {
           makeRunner('player', 'P1', { human: true, humanKey: 'player' }),
           makeRunner('rivalA', 'P2', { human: true, humanKey: 'player2' }),
           makeRunner('rivalB', 'CPU', {
-            cruiseSpeed: 8.6,
-            reactionDelayMs: 200,
+            cruiseSpeed: 8.6 * rival.runnerPace,
+            reactionDelayMs: 200 * rival.reaction,
           }),
         ]
       : [
           makeRunner('player', 'You', { human: true, humanKey: 'player' }),
           makeRunner('rivalA', 'CPU A', {
-            cruiseSpeed: 8.2,
-            reactionDelayMs: 160,
+            cruiseSpeed: 8.2 * rival.runnerPace,
+            reactionDelayMs: 160 * rival.reaction,
           }),
           makeRunner('rivalB', 'CPU B', {
-            cruiseSpeed: 9.0,
-            reactionDelayMs: 240,
+            cruiseSpeed: 9.0 * rival.runnerPace,
+            reactionDelayMs: 240 * rival.reaction,
           }),
         ]
 

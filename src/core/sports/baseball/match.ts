@@ -1,3 +1,4 @@
+import { opponents, type Difficulty } from '../../shared/difficulty'
 import type { Side } from '../../motion/types'
 
 export const BASEBALL_STEP = 1 / 60
@@ -9,7 +10,6 @@ export const FENCE_Y = 4.2
 export const SWING_WINDOW = [.30, 1.12] as const
 export const SWING_CUE = .78
 export const SOLID_WINDOW = .20
-const PITCH_SECONDS = 1.55
 const DT = BASEBALL_STEP
 
 export type HitQuality = 'miss' | 'foul' | 'weak' | 'solid' | 'perfect'
@@ -58,6 +58,8 @@ export function createBaseballMatch(hand: Side = 'right') {
   let waitTimer = 0.55
   let celebrateTimer = 0
   let pitchLane = 0
+  let difficulty: Difficulty = 'Medium'
+  let pitchSeconds = opponents.Medium.pitchSeconds
   let swung = false
   let contacted = false
   let followBall = false
@@ -114,6 +116,8 @@ export function createBaseballMatch(hand: Side = 'right') {
     }
     phase = 'pitch'
     ballT = 0
+    const pitcher = opponents[difficulty]
+    pitchSeconds = pitcher.pitchSeconds + (pitcher.pitchVariation ? (Math.random() * 2 - 1) * pitcher.pitchVariation : 0)
     pitchLane = Math.random() * 0.55 - 0.27
     ball = pitchPos(0)
     ballVel = { x: 0, y: 0, z: 0 }
@@ -205,7 +209,7 @@ export function createBaseballMatch(hand: Side = 'right') {
   }
 
   function stepPitchBall() {
-    ballT = Math.min(1.4, ballT + DT / PITCH_SECONDS)
+    ballT = Math.min(1.4, ballT + DT / pitchSeconds)
     if (ballT <= 1) {
       ball = pitchPos(ballT)
       return
@@ -336,7 +340,8 @@ export function createBaseballMatch(hand: Side = 'right') {
     }
   }
 
-  function reset() {
+  function reset(level: Difficulty = 'Medium') {
+    difficulty = level
     phase = 'wait'
     ballT = 0
     ball = { x: 0, y: 1.15, z: MOUND_Z }

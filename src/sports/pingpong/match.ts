@@ -1,3 +1,4 @@
+import { opponents, type Difficulty } from '../../core/shared/difficulty'
 const DT = 1 / 60
 const TABLE_HALF_L = 1.35
 const TABLE_HALF_W = 0.76
@@ -19,7 +20,8 @@ export type PingPongSnapshot = {
   rivalY: number
 }
 
-export function createPingPongMatch() {
+export function createPingPongMatch(difficulty: Difficulty = 'Medium') {
+  const opponent = opponents[difficulty]
   let player = { x: 0, y: 0.18 }
   let rival = { x: 0, y: 0.18 }
   let ball = { x: 0, y: TABLE_Y + 0.2, z: -0.6, vx: 0, vy: 0, vz: 0 }
@@ -43,7 +45,7 @@ export function createPingPongMatch() {
       z: fromPlayer ? -0.9 : 0.9,
       vx: (Math.random() * 2 - 1) * 0.35,
       vy: 0.55,
-      vz: fromPlayer ? 1.55 : -1.55,
+      vz: fromPlayer ? 1.55 : -1.55 * opponent.shotSpeed,
     }
     rallying = true
     serveTimer = 0
@@ -81,7 +83,7 @@ export function createPingPongMatch() {
     // AI tracks ball.
     rival.x +=
       Math.sign(ball.x - rival.x) *
-      Math.min(1.8 * DT, Math.abs(ball.x - rival.x))
+      Math.min(1.8 * opponent.paddleSpeed * DT, Math.abs(ball.x - rival.x))
     rival.y +=
       Math.sign(0.18 + Math.max(0, ball.y - TABLE_Y) * 0.2 - rival.y) * 1.2 * DT
 
@@ -144,7 +146,7 @@ export function createPingPongMatch() {
     } else if (rivalHit) {
       const ox = (ball.x - rival.x) / 0.3
       ball.z = 1.05
-      ball.vz = -Math.abs(ball.vz) * 0.9 - 0.3
+      ball.vz = (-Math.abs(ball.vz) * 0.9 - 0.3) * opponent.shotSpeed
       ball.vx += ox * 0.7
       ball.vy = 0.55
       bounces = 0

@@ -1,3 +1,5 @@
+import { DifficultyPicker } from './DifficultyPicker'
+import type { Difficulty } from '../shared/difficulty'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Camera, Keyboard, Pause, RotateCcw } from 'lucide-react'
 import CameraPreview from '../app/CameraPreview'
@@ -36,6 +38,7 @@ function inSwingWindow(snapshot: BaseballSnapshot) {
 }
 
 export default function BaseballGame({ player, mode, readPose, calibration, video, cameraError, onRetryCamera, onKeyboard, onExit }: Props) {
+  const [difficulty, setDifficulty] = useState<Difficulty>('Medium')
   const [match] = useState(() => createBaseballMatch(player.dominantHand))
   const [view, setView] = useState(match.snapshot)
   const [phase, setPhase] = useState<Phase>('intro')
@@ -50,7 +53,7 @@ export default function BaseballGame({ player, mode, readPose, calibration, vide
 
   function start() {
     unlockAudio()
-    match.reset()
+    match.reset(difficulty)
     tracker.reset()
     scene.current = match.snapshot()
     motion.current = emptyPose
@@ -187,6 +190,7 @@ export default function BaseballGame({ player, mode, readPose, calibration, vide
             <div><dt>Score</dt><dd>{view.score}</dd></div><div><dt>Home runs</dt><dd>{view.homeRuns}</dd></div>
           </dl> : <p>{mode === 'camera' ? `Start with your hand on your ${player.dominantHand}. A short sweep ${angle} through the green zone counts.` : 'Press Space or tap Swing as the ball reaches the timing zone.'}</p>}
           {cameraError && phase !== 'results' && <p className="form-error" role="status">{cameraError}</p>}
+          {phase !== 'paused' && <DifficultyPicker value={difficulty} onChange={setDifficulty} />}
           <div className="actions">
             <button type="button" className="button button-primary" onClick={phase === 'paused' ? () => { setCallout(''); setPhase('playing') } : start}>
               {phase === 'results' ? <RotateCcw size={16} /> : <ArrowRight size={16} />}{phase === 'intro' ? 'Ready' : phase === 'paused' ? 'Resume' : 'Play again'}

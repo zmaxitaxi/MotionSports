@@ -1,3 +1,5 @@
+import { DifficultyPicker } from '../../core/visuals/DifficultyPicker'
+import type { Difficulty } from '../../core/shared/difficulty'
 import { useEffect, useRef, useState } from 'react'
 import { connectCamera, type CameraHandle } from '../../motion/camera'
 import { createCalibration } from '../../motion/calibration'
@@ -10,6 +12,7 @@ import {
 import type { Calibration } from '../../motion/types'
 import {
   loadMutePreference,
+  startSprintSound,
   playCue,
   setMuted,
   unlockAudio,
@@ -80,6 +83,7 @@ type SprintAppProps = {
 }
 
 export function SprintApp({ onBack }: SprintAppProps = {}) {
+  const [difficulty, setDifficulty] = useState<Difficulty>('Medium')
   const [playStyle, setPlayStyle] = useState<PlayStyle>('solo')
   const race = useRef<SprintRace>(createSprintRace({ mode: 'solo' }))
   const recognizer = useRef<StrideRecognizer>(
@@ -122,6 +126,17 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
   const [onlineBusy, setOnlineBusy] = useState(false)
   const [onlineError, setOnlineError] = useState<string | null>(null)
   const [guestReady, setGuestReady] = useState(false)
+
+  const trackSound = useRef<ReturnType<typeof startSprintSound>>(undefined)
+  useEffect(() => {
+    if (phase !== 'racing' || muted) return
+    const sound = startSprintSound()
+    trackSound.current = sound
+    return () => {
+      trackSound.current = undefined
+      sound?.stop()
+    }
+  }, [phase, muted])
 
   phaseRef.current = phase
 
@@ -409,7 +424,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     if (role === 'guest') {
       onlineRef.current?.send({ type: 'stride', who: 'player2', side, tMs })
       setStrideFlash(side)
-      playCue('stride')
+      if (!trackSound.current?.footstep(side)) playCue('stride')
       return
     }
     if (role === 'host' && who === 'player2') {
@@ -417,7 +432,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     }
     race.current.acceptStride({ side, tMs }, who)
     setStrideFlash(side)
-    playCue('stride')
+    if (!trackSound.current?.footstep(side)) playCue('stride')
   }
 
   useEffect(() => {
@@ -559,6 +574,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       beginLocalCountdown()
       return
     }
+    race.current = createSprintRace({ mode: raceModeFor(playStyle), difficulty })
     beginLocalCountdown()
   }
 
@@ -684,6 +700,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
             <div className="wii-panel">
               {phase === 'ready' && (
                 <>
+                  {onlineRoleRef.current !== 'guest' && <DifficultyPicker value={difficulty} onChange={setDifficulty} />}
                   <div className="wii-mode-row" role="group" aria-label="Play style">
                     <button
                       type="button"

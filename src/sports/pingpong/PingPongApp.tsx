@@ -1,3 +1,5 @@
+import { DifficultyPicker } from '../../core/visuals/DifficultyPicker'
+import type { Difficulty } from '../../core/shared/difficulty'
 import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
 import { playCue, unlockAudio } from '../../shared/audio'
@@ -26,6 +28,7 @@ function wristToPaddle(frame: MotionFrame): { x: number; y: number } | null {
 }
 
 export function PingPongApp({ onBack }: Props) {
+  const [difficulty, setDifficulty] = useState<Difficulty>('Medium')
   const match = useRef(createPingPongMatch())
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
   const [snap, setSnap] = useState<PingPongSnapshot>(match.current.snapshot())
@@ -102,7 +105,7 @@ export function PingPongApp({ onBack }: Props) {
 
   const start = async () => {
     await unlockAudio()
-    match.current.reset()
+    match.current = createPingPongMatch(difficulty)
     setSnap(match.current.snapshot())
     setPhase('play')
     playCue('go')
@@ -145,6 +148,7 @@ export function PingPongApp({ onBack }: Props) {
               tip="Move wrist over the table"
             />
             <div className="wii-panel">
+              {phase !== 'play' && <DifficultyPicker value={difficulty} onChange={setDifficulty} />}
               {phase === 'ready' && (
                 <>
                   <p>

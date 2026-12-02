@@ -1,3 +1,5 @@
+import { DifficultyPicker } from './DifficultyPicker'
+import type { Difficulty } from '../shared/difficulty'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, Camera, Keyboard, Pause, RotateCcw } from 'lucide-react'
 import CameraPreview from '../app/CameraPreview'
@@ -33,6 +35,7 @@ const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD'])
 const resultNames = { win: 'You win!', loss: 'Rival wins', draw: 'Draw' } as const
 
 export default function BoxingBout({ player, mode, readPose, calibration, video, cameraError, onRetryCamera, onKeyboard, onExit }: Props) {
+  const [difficulty, setDifficulty] = useState<Difficulty>('Medium')
   const [session] = useState(() => createBoxingSession(calibration))
   const [view, setView] = useState(session.snapshot)
   const [phase, setPhase] = useState<Phase>('intro')
@@ -49,7 +52,7 @@ export default function BoxingBout({ player, mode, readPose, calibration, video,
 
   function begin() {
     unlockAudio()
-    session.reset()
+    session.reset(difficulty)
     scene.current = session.snapshot()
     setView(scene.current)
     nextHand.current = player.dominantHand
@@ -211,6 +214,7 @@ export default function BoxingBout({ player, mode, readPose, calibration, video,
           </dl> : <p>{mode === 'camera' ? 'Move either hand to punch. Hold one wrist with your other hand to guard. Keep your ankles in view to move around the ring.'
             : 'Move with WASD. Press Space to punch, hold Shift to guard, or press left and right arrows to dodge.'}</p>}
           {cameraError && phase !== 'results' && <p className="form-error" role="status">{cameraError}</p>}
+          {phase !== 'paused' && <DifficultyPicker value={difficulty} onChange={setDifficulty} />}
           <div className="actions">
             <button type="button" className="button button-primary" onClick={phase === 'paused' ? () => { setImpact(''); setPhase('playing') } : begin}>
               {phase === 'results' ? <RotateCcw size={16} /> : <ArrowRight size={16} />}{phase === 'intro' ? 'Ready' : phase === 'paused' ? 'Resume' : 'Play again'}

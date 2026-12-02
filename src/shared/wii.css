@@ -528,3 +528,5 @@ body {
     font-size: 1.2rem;
   }
 }
+
+.wii-brand button { pointer-events: auto; }

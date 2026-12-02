@@ -1,3 +1,4 @@
+import { opponents, type Difficulty } from '../../shared/difficulty'
 import { clamp } from '../../motion/types'
 
 export const TABLE_HEIGHT = 0.76
@@ -28,7 +29,8 @@ function readyBall(serving: End): Ball {
   return { x: 0, y: TABLE_HEIGHT + 0.19, z: direction(serving) * 1.08, vx: 0, vy: 0, vz: 0 }
 }
 
-export function createPingPongMatch() {
+export function createPingPongMatch(difficulty: Difficulty = 'Medium') {
+  const opponent = opponents[difficulty]
   const player = { x: 0, y: 0.21 }
   const rival = { x: 0, y: 0.21 }
   const score = { player: 0, rival: 0 }
@@ -59,7 +61,7 @@ export function createPingPongMatch() {
     contactX = targetX
     currentShot = shot
     trail.length = 0
-    const speed = shot ? SHOT_SPEED[shot] : 2.12
+    const speed = (shot ? SHOT_SPEED[shot] : 2.12) * (to === 'player' ? opponent.shotSpeed : 1)
     const sign = direction(to)
     ball.y = Math.max(ball.y, TABLE_HEIGHT + 0.15)
     const toBounce = (0.74 - ball.z * sign) / speed
@@ -72,7 +74,7 @@ export function createPingPongMatch() {
   function rivalAim() {
     const x = RIVAL_TARGETS[rivalShot % RIVAL_TARGETS.length]
     rivalShot += 1
-    return x
+    return x * opponent.placement
   }
 
   function point(to: End) {
@@ -124,7 +126,7 @@ export function createPingPongMatch() {
     }
 
     shotAge += dt
-    if (receiver === 'rival' && shotAge > 0.34) rival.x += clamp(contactX - rival.x, -0.88 * dt, 0.88 * dt)
+    if (receiver === 'rival' && shotAge > .34 * opponent.reaction) rival.x += clamp(contactX - rival.x, -.88 * opponent.paddleSpeed * dt, .88 * opponent.paddleSpeed * dt)
     else rival.x += clamp(-rival.x, -0.45 * dt, 0.45 * dt)
     rival.y = clamp(ball.y - TABLE_HEIGHT, 0.14, 0.34)
     const playerTarget = receiver === 'player' ? contactX : animationLeft > 0 ? player.x : 0

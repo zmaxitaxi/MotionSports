@@ -1,3 +1,4 @@
+import { opponents, type Difficulty } from '../../shared/difficulty'
 import { clamp } from '../../motion/types'
 import type { Side } from '../../motion/types'
 
@@ -15,9 +16,10 @@ function runner(cruise = 0, reaction = 0) {
   return { distance: 0, speed: 0, finish: null as number | null, cruise, reaction }
 }
 
-export function createSprintRace() {
+export function createSprintRace(difficulty: Difficulty = 'Medium') {
+  const rival = opponents[difficulty]
   const player = runner()
-  const rivals = [runner(8.2, 0.16), runner(9, 0.24)]
+  const rivals = [runner(8.2 * rival.runnerPace, .16 * rival.reaction), runner(9 * rival.runnerPace, .24 * rival.reaction)]
   const runners = [player, ...rivals]
   let elapsed = 0
   let lastStride: { side: Side; at: number; cameraMs?: number } | null = null

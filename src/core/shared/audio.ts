@@ -1,3 +1,5 @@
+import { createSprintSound } from '../sports/sprint/sound'
+
 const recordings = {
   strike: 'strike-call', spare: 'spare-call', rack: 'pin-rack', pin: 'pin-knock',
   arrow: 'bowstring', target: 'target-impact', cheer: 'grandstand',
@@ -40,6 +42,10 @@ export function unlockAudio() {
   } catch {
     // The HUD also presents gameplay and scoring feedback.
   }
+}
+
+export function startSprintSound() {
+  if (context && output) return createSprintSound(context, output)
 }
 
 export function muteAudio(value: boolean) {

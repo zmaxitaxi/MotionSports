@@ -36,6 +36,8 @@ npm test
 npm run build
 ```
 
+Choose **Easy**, **Medium**, or **Hard** before Sprint, Table Tennis, Baseball, or Boxing. The setting changes the computer runners’ pace, the rival paddle, the pitcher’s delivery, or the boxer’s attack cadence. Medium keeps the original tuning.
+
 ## Sprint multiplayer
 
 Inside **Sprint**, pick a play style:

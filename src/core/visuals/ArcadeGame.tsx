@@ -1,9 +1,11 @@
+import { DifficultyPicker } from './DifficultyPicker'
+import type { Difficulty } from '../shared/difficulty'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Camera, Keyboard, Pause, Play, RotateCcw } from 'lucide-react'
 import type { Player } from '../championship/match'
 import type { Calibration } from '../motion/types'
 import type { CameraFrame } from '../motion/camera'
-import { playCue } from '../shared/audio'
+import { playCue, startSprintSound, unlockAudio } from '../shared/audio'
 import { createArcadeEngine } from '../sports/arcade/engine'
 import { SPRINT_FINISH_METRES } from '../sports/sprint/race'
 import CameraPreview from '../app/CameraPreview'
@@ -23,6 +25,7 @@ const buttons: Record<PortedSport, {code:string; label:string}[]> = {
 }
 
 export default function ArcadeGame({sport,player,mode,readPose,calibration,video,cameraError,onRetryCamera,onKeyboard,onExit}:Props){
+  const [difficulty, setDifficulty] = useState<Difficulty>('Medium')
   const [engine]=useState(()=>createArcadeEngine(sport,player.dominantHand,player.name,calibration))
   const [view,setView]=useState(()=>engine.snapshot())
   const state=useRef(view)
@@ -34,7 +37,8 @@ export default function ArcadeGame({sport,player,mode,readPose,calibration,video
   const instruction=info[mode]
 
   function begin(){
-    engine.start()
+    unlockAudio()
+    engine.start(difficulty)
     state.current=engine.snapshot()
     setView(state.current)
     setAnnouncement('')
@@ -45,6 +49,7 @@ export default function ArcadeGame({sport,player,mode,readPose,calibration,video
   useEffect(()=>{
     if(phase!=='playing')return
     playfield.current?.focus({preventScroll:true})
+    const trackSound = sport === 'sprint' ? startSprintSound() : undefined
     let id=0, previous=performance.now(), lastHud=0, clearAt=0
     let lastPoint=state.current.headline
     let nextBoostAt = 0
@@ -78,8 +83,12 @@ export default function ArcadeGame({sport,player,mode,readPose,calibration,video
       const last=state.current
       state.current=next
       if (next.sport==='sprint' && last.sport==='sprint') {
-        if(next.strides>last.strides) playCue('stride',next.strides%2 ? .92 : 1.06)
         const speed=next.runners[0].speed
+        if (next.strides > last.strides) {
+          const side = next.strides % 2 ? 'left' : 'right'
+          const strength = .82 + .24 * Math.min(1, speed / 14.5)
+          if (!trackSound?.footstep(side, strength)) playCue('stride', strength)
+        }
         if (speed-last.runners[0].speed>1 && now>=nextBoostAt) {
           playCue('accelerate')
           nextBoostAt=now+1300
@@ -112,6 +121,7 @@ export default function ArcadeGame({sport,player,mode,readPose,calibration,video
     window.addEventListener('blur',pause)
     document.addEventListener('visibilitychange',visibility)
     return ()=>{
+      trackSound?.stop()
       releaseKeys()
       allowed.forEach(code=>engine.key(code,false))
       cancelAnimationFrame(id)
@@ -158,6 +168,7 @@ export default function ArcadeGame({sport,player,mode,readPose,calibration,video
             <dl className="arcade-results-list">{view.stats.map(item=><div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl></>
           :<p>{instruction}</p>}
           {mode==='camera' && phase!=='results' && <p className="arcade-tracking-setup">{cameraError || info.framing}</p>}
+          {phase !== 'paused' && <DifficultyPicker value={difficulty} onChange={setDifficulty} />}
           <div className="actions">
             <button type="button" className="button button-primary" onClick={phase==='paused'?()=>setPhase('playing'):begin}>
               {phase==='results'?<RotateCcw size={17}/>:phase==='paused'?<Play size={17}/>:<ArrowRight size={17}/>}

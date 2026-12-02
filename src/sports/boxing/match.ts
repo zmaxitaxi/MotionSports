@@ -1,3 +1,4 @@
+import { opponents, type Difficulty } from '../../core/shared/difficulty'
 export type Side = 'left' | 'right';
 export type BoxingAction = { type: 'punch' | 'dodge'; side: Side; tMs: number };
 export type RingPosition = { x: number; z: number };
@@ -18,7 +19,9 @@ function moveToward(position: RingPosition, target: RingPosition, speed: number)
   return step;
 }
 
-export function createBoxingMatch(seed = 1) {
+export function createBoxingMatch(seed = 1, difficulty: Difficulty = 'Medium') {
+  const opponent = opponents[difficulty];
+  const cycleAt = (ticks: number) => Math.floor((ticks % opponent.boxingCycle) * 132 / opponent.boxingCycle);
   let random = seed >>> 0;
   let tick = 0;
   let player = 100;
@@ -70,8 +73,8 @@ export function createBoxingMatch(seed = 1) {
       if (result) return;
       const phase = playerPhase();
       tick++;
-      const cycle = tick % 132;
-      if (cycle === 57) {
+      const cycle = cycleAt(tick);
+      if (cycle >= 57 && cycleAt(tick - 1) < 57) {
         random = (Math.imul(1664525, random) + 1013904223) >>> 0;
         rivalSide = random >>> 31 ? 'right' : 'left';
       }
@@ -83,12 +86,12 @@ export function createBoxingMatch(seed = 1) {
           x: clamp(playerPosition.x + Math.sin(tick / 38) * 0.35, -1, 1),
           z: Math.max(0.08, playerPosition.z - 0.45 + Math.sin(tick / 59) * 0.10),
         };
-        rivalStride += moveToward(rivalPosition, rivalTarget, 0.8);
+        rivalStride += moveToward(rivalPosition, rivalTarget, opponent.footwork);
       }
       // Fighters face across the ring, so a strike must overlap the opponent's lane and reach in depth.
       const aligned = Math.abs(playerPosition.x - rivalPosition.x) <= 0.40;
       const inReach = aligned && Math.abs(playerPosition.z - rivalPosition.z) <= 0.60;
-      contact = cycle === 90 && inReach && phase !== 'dodge';
+      contact = cycle >= 90 && cycleAt(tick - 1) < 90 && inReach && phase !== 'dodge';
       const playerContact = phase === 'punch' && tick - actionStart === 7;
       playerImpact = Boolean(playerContact && inReach);
       if (playerImpact) {
@@ -105,7 +108,7 @@ export function createBoxingMatch(seed = 1) {
       return playerImpact || contact;
     },
     snapshot() {
-      const cycle = tick % 132;
+      const cycle = cycleAt(tick);
       // The avatar rigs face +z before applying these rotations.
       const rivalYaw = Math.atan2(playerPosition.x - rivalPosition.x, playerPosition.z - rivalPosition.z);
       return {

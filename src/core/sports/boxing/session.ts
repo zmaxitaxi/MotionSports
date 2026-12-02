@@ -1,3 +1,4 @@
+import type { Difficulty } from '../../shared/difficulty'
 import type { CameraFrame } from '../../motion/camera'
 import { clamp } from '../../motion/types'
 import { createBoxingInput } from './input'
@@ -41,8 +42,8 @@ export function createBoxingSession(calibration?: Calibration) {
 
   return {
     snapshot: () => match.snapshot(),
-    reset() {
-      match = createBoxingMatch()
+    reset(difficulty: Difficulty = 'Medium') {
+      match = createBoxingMatch(1, difficulty)
       accumulator = 0
       inputMode = null
       clearInput()

@@ -1,0 +1,9 @@
+.sport-difficulty { border: 0; padding: 0; margin: .75rem 0; }
+.sport-difficulty legend { color: inherit; font: inherit; font-weight: 700; margin-bottom: .32rem; }
+.sport-difficulty > div { display: inline-flex; border: 1px solid #688c99; border-radius: .65rem; overflow: hidden; background: #f3f9fa; }
+.sport-difficulty label { position: relative; cursor: pointer; }
+.sport-difficulty label + label { border-left: 1px solid #aac1c7; }
+.sport-difficulty input { position: absolute; opacity: 0; }
+.sport-difficulty span { display: block; padding: .45rem .8rem; color: #244458; font-weight: 700; }
+.sport-difficulty input:checked + span { color: #fff; background: #256780; }
+.sport-difficulty input:focus-visible + span { outline: 3px solid #ffcc76; outline-offset: -4px; }

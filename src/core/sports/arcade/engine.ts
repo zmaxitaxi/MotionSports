@@ -1,3 +1,4 @@
+import type { Difficulty } from '../../shared/difficulty'
 import type { CameraFrame } from '../../motion/camera'
 import type { Calibration, Side } from '../../motion/types'
 import { saveSprintResult, sprintRecord } from '../../shared/records'
@@ -42,14 +43,14 @@ type ReadInput = {
 }
 
 type Game = {
-  restart(): void
+  restart(difficulty: Difficulty): void
   read(input: ReadInput): void
   step(dt: number): boolean
   snapshot(): ArcadeSnapshot
 }
 
 export type ArcadeEngine = {
-  start(): void
+  start(difficulty?: Difficulty): void
   update(dtSeconds: number, frame: CameraFrame | null, input: InputMode): void
   key(code: string, down: boolean): void
   snapshot(): ArcadeSnapshot
@@ -67,8 +68,8 @@ function sprintGame(playerName: string, calibration?: Calibration): Game {
   let canRace = false
 
   return {
-    restart() {
-      race = createSprintRace()
+    restart(difficulty) {
+      race = createSprintRace(difficulty)
       motion = createSprintMotion(calibration)
       record = sprintRecord(playerName) ?? record
       tracking = SPRINT_FRAMING
@@ -116,8 +117,8 @@ function tableGame(hand: Side, calibration?: Calibration): Game {
   let pose = motion(null, 0)
 
   return {
-    restart() {
-      match = createPingPongMatch()
+    restart(difficulty) {
+      match = createPingPongMatch(difficulty)
       motion = createPaddleMotion(hand, calibration)
       pose = motion(null, 0)
       mode = 'camera'
@@ -164,8 +165,8 @@ export function createArcadeEngine(sport: ArcadeSport, dominantHand: Side, playe
   let pending = 0
 
   return {
-    start() {
-      game.restart()
+    start(difficulty = 'Medium') {
+      game.restart(difficulty)
       started = true
       pending = 0
       mode = undefined
