@@ -1,0 +1,88 @@
+import { useState } from 'react'
+import { AdventureApp } from '../sports/adventure/AdventureApp'
+import { PingPongApp } from '../sports/pingpong/PingPongApp'
+import { SprintApp } from '../sports/sprint/SprintApp'
+import { TennisApp } from '../sports/tennis/TennisApp'
+import '../shared/wii.css'
+import './arcade.css'
+
+export type SportId = 'sprint' | 'pingpong' | 'tennis' | 'adventure'
+
+const SPORTS: Array<{
+  id: SportId
+  title: string
+  blurb: string
+  accent: string
+}> = [
+  {
+    id: 'sprint',
+    title: 'Sprint',
+    blurb: '100 m dash — pump your arms',
+    accent: '#4ea1ff',
+  },
+  {
+    id: 'pingpong',
+    title: 'Ping Pong',
+    blurb: 'Raise and lower your wrist to volley',
+    accent: '#ff8a3d',
+  },
+  {
+    id: 'tennis',
+    title: 'Tennis',
+    blurb: 'Slide sideways and swing to return',
+    accent: '#7ed957',
+  },
+  {
+    id: 'adventure',
+    title: 'Adventure Run',
+    blurb: 'Jump rocks and dodge barriers',
+    accent: '#ffd84d',
+  },
+]
+
+export function ArcadeApp() {
+  const [sport, setSport] = useState<SportId | null>(null)
+
+  if (sport === 'sprint') {
+    return <SprintApp onBack={() => setSport(null)} />
+  }
+  if (sport === 'pingpong') {
+    return <PingPongApp onBack={() => setSport(null)} />
+  }
+  if (sport === 'tennis') {
+    return <TennisApp onBack={() => setSport(null)} />
+  }
+  if (sport === 'adventure') {
+    return <AdventureApp onBack={() => setSport(null)} />
+  }
+
+  return (
+    <div className="arcade-shell">
+      <div className="arcade-hero">
+        <p className="wii-kicker">Motion Sports</p>
+        <h1>Sports Plaza</h1>
+        <p className="arcade-tag">
+          Your body. Your controller. Pick a game — webcam or keyboard.
+        </p>
+      </div>
+      <div className="arcade-grid">
+        {SPORTS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="arcade-card"
+            style={{ ['--card-accent' as string]: item.accent }}
+            onClick={() => setSport(item.id)}
+          >
+            <span className="arcade-card-title">{item.title}</span>
+            <span className="arcade-card-blurb">{item.blurb}</span>
+            <span className="arcade-card-go">Play</span>
+          </button>
+        ))}
+      </div>
+      <p className="arcade-note">
+        Local multiplayer (same Mac or online) is next — see README.
+      </p>
+    </div>
+  )
+}

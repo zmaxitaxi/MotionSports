@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
-import type { OverlayJoint } from '../../motion/poseTracker'
+import type { OverlayJoint } from '../motion/poseTracker'
 
 type WebcamPreviewProps = {
   video: HTMLVideoElement | null
   tracking: 'off' | 'acquiring' | 'ready' | 'lost'
   joints?: OverlayJoint[]
   lastStride?: 'left' | 'right' | null
+  tip?: string
 }
 
 const BONES: Array<[OverlayJoint['name'], OverlayJoint['name']]> = [
@@ -21,6 +22,7 @@ export function WebcamPreview({
   tracking,
   joints = [],
   lastStride = null,
+  tip = 'Move in frame',
 }: WebcamPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const jointsRef = useRef(joints)
@@ -52,7 +54,6 @@ export function WebcamPreview({
       if (video.readyState >= 2) ctx.drawImage(video, 0, 0, width, height)
       ctx.restore()
 
-      // Guide silhouette while acquiring.
       if (tracking === 'acquiring' || tracking === 'ready') {
         ctx.save()
         ctx.strokeStyle =
@@ -62,7 +63,15 @@ export function WebcamPreview({
         ctx.lineWidth = 4
         ctx.setLineDash([10, 8])
         ctx.beginPath()
-        ctx.ellipse(width * 0.5, height * 0.52, width * 0.18, height * 0.34, 0, 0, Math.PI * 2)
+        ctx.ellipse(
+          width * 0.5,
+          height * 0.52,
+          width * 0.18,
+          height * 0.34,
+          0,
+          0,
+          Math.PI * 2,
+        )
         ctx.stroke()
         ctx.setLineDash([])
         ctx.restore()
@@ -108,15 +117,6 @@ export function WebcamPreview({
           Math.PI * 2,
         )
         ctx.fill()
-        if (isWrist) {
-          ctx.fillStyle = '#1d3557'
-          ctx.font = 'bold 18px Nunito, sans-serif'
-          ctx.fillText(
-            joint.name === 'leftWrist' ? 'L' : 'R',
-            joint.x * width + 12,
-            joint.y * height - 8,
-          )
-        }
       }
 
       frame = requestAnimationFrame(draw)
@@ -130,7 +130,7 @@ export function WebcamPreview({
 
   const label =
     tracking === 'ready'
-      ? 'Ready — pump arms'
+      ? 'Tracking'
       : tracking === 'lost'
         ? 'Step into frame'
         : tracking === 'acquiring'
@@ -141,9 +141,7 @@ export function WebcamPreview({
     <div className={`wii-cam wii-cam--${tracking}`}>
       <canvas ref={canvasRef} />
       <span className="wii-cam-label">{label}</span>
-      {tracking !== 'off' && (
-        <span className="wii-cam-tip">Alternate arm pumps</span>
-      )}
+      {tracking !== 'off' && <span className="wii-cam-tip">{tip}</span>}
     </div>
   )
 }

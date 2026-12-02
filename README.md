@@ -1,12 +1,19 @@
-# Motion Sports — Sprint
+# Motion Sports
 
 **Your body. Your controller.**
 
-Wii Sports–style 100 m dash in the browser. Pump your arms on a webcam (or tap **A** / **D**) to race two computer runners.
+Wii Sports–style webcam games in the browser.
+
+## Games
+
+| Sport | Controls |
+| --- | --- |
+| **Sprint** | Arm pumps (or A/D) · 100 m race |
+| **Ping Pong** | Wrist up/down (or W/S) · first to 7 |
+| **Tennis** | Lean + wrist flick (or A/D + Space) · first to 4 |
+| **Adventure Run** | Lean to change lanes, arms up / Space to jump |
 
 ## Play on your Mac
-
-Use desktop Chrome and Node 22+.
 
 ```sh
 git clone https://github.com/zmaxitaxi/MotionSports.git
@@ -16,19 +23,20 @@ npm ci
 npm run dev
 ```
 
-Open [http://127.0.0.1:5179](http://127.0.0.1:5179).
+Open [http://127.0.0.1:5179](http://127.0.0.1:5179) in Chrome. Pick a sport from **Sports Plaza**.
 
-1. Click **Use webcam** and allow camera access  
-2. Stand so your shoulders and wrists are visible  
-3. Click **Ready!**  
-4. Pump your arms like running in place (alternate left/right)  
-5. Or fall back to **Play with keyboard** (**A** / **D**)
+If no webcam is available, choose **Keyboard** / **Play with keyboard**.
 
 ```sh
 npm test
 npm run build
 ```
 
-The MediaPipe Pose Landmarker Lite model and WASM ship under `public/vision/`. Inference stays in the browser.
+## Next: multiplayer (not built yet)
 
-Full console plan: [PLAN.md](./PLAN.md).
+Two paths we can add after these solo games feel solid:
+
+1. **Same computer** — hot-seat or split webcam / two keyboard profiles taking turns (or split-paddle for Ping Pong with W/S vs arrows).
+2. **Different computers** — lightweight WebRTC or a small room server syncing match state; each player keeps local pose inference and only shares paddle/avatar inputs + scores.
+
+Prefer shipping fun solo loops first, then layer same-Mac multiplayer before online rooms.

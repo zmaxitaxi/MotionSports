@@ -12,8 +12,8 @@ import { FINISH_M } from './constants'
 import { createStrideRecognizer, type StrideRecognizer } from './motion'
 import { createSprintRace, type SprintSnapshot } from './race'
 import { SprintScene } from './SprintScene'
-import { WebcamPreview } from './WebcamPreview'
-import './sprint.css'
+import { WebcamPreview } from '../../shared/WebcamPreview'
+import '../../shared/wii.css'
 
 type Phase = 'ready' | 'countdown' | 'racing' | 'finish'
 type InputMode = 'camera' | 'keyboard'
@@ -43,7 +43,11 @@ function placeLabel(place: number | null): string {
   return '—'
 }
 
-export function SprintApp() {
+type SprintAppProps = {
+  onBack?: () => void
+}
+
+export function SprintApp({ onBack }: SprintAppProps = {}) {
   const race = useRef(createSprintRace())
   const recognizer = useRef<StrideRecognizer>(
     createStrideRecognizer(DEMO_CALIBRATION),
@@ -291,6 +295,11 @@ export function SprintApp() {
             <p className="wii-kicker">Motion Sports</p>
             <h1>Sprint</h1>
             <p className="wii-tagline">100 m · Your body. Your controller.</p>
+            {onBack && (
+              <button type="button" className="wii-back" onClick={onBack}>
+                ← Sports Plaza
+              </button>
+            )}
           </header>
 
           {phase === 'countdown' && (
