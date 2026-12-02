@@ -3,7 +3,7 @@ import type { MotionFrame } from '../../motion/types'
 import { playCue, unlockAudio } from '../../shared/audio'
 import type { MiiCharacter } from '../../shared/characters'
 import { loadCharacter } from '../../shared/characters'
-import { LoseCryOverlay } from '../../shared/CryCloseup'
+import { YouLoseBanner } from '../../shared/YouLoseBanner'
 import { RoleBanner } from '../../shared/RoleBanner'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
@@ -142,21 +142,6 @@ export function BowlingApp({ onBack, character, onFinished }: Props) {
   }
 
   const target = 25
-  if (phase === 'finish' && snap.score < target) {
-    return (
-      <LoseCryOverlay
-        character={athlete}
-        title="You lose…"
-        detail={`Needed ${target} pins worth of points — got ${snap.score}. Sob.`}
-        onAgain={() => {
-          match.current.reset()
-          setSnap(match.current.snapshot())
-          setPhase('ready')
-        }}
-        onBack={onBack}
-      />
-    )
-  }
 
   return (
     <div className="wii-shell">
@@ -164,6 +149,17 @@ export function BowlingApp({ onBack, character, onFinished }: Props) {
         <div className="sprint-canvas" aria-hidden="true">
           <BowlingScene snapshot={snap} character={athlete} />
         </div>
+        {phase === 'finish' && snap.score < target && (
+          <YouLoseBanner
+            detail={`Needed ${target} pts · got ${snap.score}`}
+            onAgain={() => {
+              match.current.reset()
+              setSnap(match.current.snapshot())
+              setPhase('ready')
+            }}
+            onBack={onBack}
+          />
+        )}
         <div className="wii-hud">
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
@@ -251,7 +247,7 @@ export function BowlingApp({ onBack, character, onFinished }: Props) {
                 </>
               )}
               {phase === 'play' && <p>{snap.message}</p>}
-              {phase === 'finish' && (
+              {phase === 'finish' && snap.score >= target && (
                 <>
                   <p>{snap.message}</p>
                   <button
@@ -266,6 +262,9 @@ export function BowlingApp({ onBack, character, onFinished }: Props) {
                     Play Again
                   </button>
                 </>
+              )}
+              {phase === 'finish' && snap.score < target && (
+                <p className="wii-meta">YOU LOSE banner is up…</p>
               )}
             </div>
           </div>

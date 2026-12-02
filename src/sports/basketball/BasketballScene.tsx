@@ -77,25 +77,41 @@ function Shooter({
   snap: BasketballSnapshot
   character: MiiCharacter
 }) {
+  const crying = snap.over && snap.lost
   const lift =
-    snap.phase === 'set' ? 0.55 : snap.phase === 'flying' ? 0.25 : 0.15
+    crying
+      ? 0
+      : snap.phase === 'set'
+        ? 0.55
+        : snap.phase === 'flying'
+          ? 0.25
+          : 0.15
   return (
     <Mii
       color={character.jersey}
       accent={character.accent}
       skin={character.skin}
       gear="none"
-      position={[snap.aimX * 0.25, 0, 0.2]}
+      position={[crying ? 0 : snap.aimX * 0.25, 0, 0.2]}
       rotationY={0}
       reach={lift}
-      swing={snap.phase === 'flying' ? 0.6 : 0}
+      swing={snap.phase === 'flying' && !crying ? 0.6 : 0}
       scale={1.08}
+      cry={crying}
     />
   )
 }
 
 function CameraRig({ snap }: { snap: BasketballSnapshot }) {
   useFrame((state) => {
+    if (snap.over && snap.lost) {
+      const face = { x: 0, y: 1.2, z: 0.2 }
+      state.camera.position.x += (face.x - state.camera.position.x) * 0.07
+      state.camera.position.y += (face.y + 0.08 - state.camera.position.y) * 0.07
+      state.camera.position.z += (face.z + 1.2 - state.camera.position.z) * 0.07
+      state.camera.lookAt(face.x, face.y, face.z + 0.2)
+      return
+    }
     if (snap.followBall && snap.phase === 'flying') {
       const t = snap.ball
       state.camera.position.x += (t.x * 0.35 - 0.2 - state.camera.position.x) * 0.08

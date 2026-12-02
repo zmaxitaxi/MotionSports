@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
 import type { MultiPoseResult } from '../../motion/poseTracker'
 import { playCue, unlockAudio } from '../../shared/audio'
-import { loadCharacter } from '../../shared/characters'
-import { LoseCryOverlay } from '../../shared/CryCloseup'
+import { YouLoseBanner } from '../../shared/YouLoseBanner'
 import {
   getDifficulty,
   type DifficultyId,
@@ -36,7 +35,6 @@ function wristToPaddle(frame: MotionFrame): { x: number; y: number } | null {
 
 export function PingPongApp({ onBack, difficulty = 'normal' }: Props) {
   const profile = getDifficulty(difficulty)
-  const athlete = loadCharacter()
   const [playStyle, setPlayStyle] = useState<PlayStyle>('solo')
   const match = useRef(createPingPongMatch({ aiSpeed: profile.aiSpeed }))
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
@@ -306,10 +304,8 @@ export function PingPongApp({ onBack, difficulty = 'normal' }: Props) {
         </div>
       </div>
       {phase === 'finish' && snap.winner === 'rival' && (
-        <LoseCryOverlay
-          character={athlete}
-          title="You lose…"
-          detail={`Final ${snap.score.player}-${snap.score.rival}. Tear time.`}
+        <YouLoseBanner
+          detail={`Final ${snap.score.player}-${snap.score.rival}`}
           onAgain={() => void start()}
           onBack={onBack}
         />

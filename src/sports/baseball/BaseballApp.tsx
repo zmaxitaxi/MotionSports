@@ -3,7 +3,7 @@ import type { MotionFrame } from '../../motion/types'
 import { playCue, unlockAudio } from '../../shared/audio'
 import type { MiiCharacter } from '../../shared/characters'
 import { loadCharacter } from '../../shared/characters'
-import { LoseCryOverlay } from '../../shared/CryCloseup'
+import { YouLoseBanner } from '../../shared/YouLoseBanner'
 import type { DifficultyId, SportPlayMode } from '../../shared/difficulty'
 import { RoleBanner } from '../../shared/RoleBanner'
 import { bestScore, recordScore } from '../../shared/scores'
@@ -275,36 +275,35 @@ export function BaseballApp({
             ? 'Wait for the pitch — don’t swing at release'
             : snap.message
 
-  if (phase === 'finish' && snap.lost) {
-    return (
-      <LoseCryOverlay
-        character={athlete}
-        title="You lose…"
-        detail={`Needed ${snap.targetScore} pts — finished with ${snap.score}. Your batter is inconsolable.`}
-        onAgain={() => {
-          match.current = createBaseballMatch({ difficulty, mode })
-          setSnap(match.current.snapshot())
-          setPhase('ready')
-        }}
-        onBack={onBack}
-      />
-    )
-  }
-
   return (
     <div className="wii-shell">
       <div className="wii-stage">
         <div className="sprint-canvas" aria-hidden="true">
           <BaseballScene snapshot={snap} character={athlete} />
         </div>
+        {phase === 'finish' && snap.lost && (
+          <YouLoseBanner
+            detail={
+              snap.strikeOut
+                ? 'Three strikes — you’re out!'
+                : `Needed ${snap.targetScore} pts · finished with ${snap.score}`
+            }
+            onAgain={() => {
+              match.current = createBaseballMatch({ difficulty, mode })
+              setSnap(match.current.snapshot())
+              setPhase('ready')
+            }}
+            onBack={onBack}
+          />
+        )}
         <div className="wii-hud">
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
             <h1>Baseball</h1>
             <p className="wii-tagline">
               {mode === 'challenge'
-                ? 'Score attack · each pitch gets faster'
-                : 'Timing swing · perfect is a home run'}
+                ? 'Faster pitches · 3 strikes and you’re out'
+                : 'Timing swing · 3 strikes and you’re out'}
             </p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
@@ -339,8 +338,10 @@ export function BaseballApp({
                 <strong>{snap.homeRuns}</strong>
               </div>
               <div className="wii-bubble">
-                <span>Pitches</span>
-                <strong>{snap.pitchesLeft}</strong>
+                <span>Strikes</span>
+                <strong>
+                  {snap.strikes}/3
+                </strong>
               </div>
               <div className="wii-bubble">
                 <span>{mode === 'challenge' ? 'Heat' : 'Goal'}</span>
@@ -420,7 +421,7 @@ export function BaseballApp({
                   </button>
                 </>
               )}
-              {phase === 'finish' && (
+              {phase === 'finish' && !snap.lost && (
                 <>
                   <p>
                     {snap.message} Final score {snap.score}. Best:{' '}
@@ -438,6 +439,9 @@ export function BaseballApp({
                     Play Again
                   </button>
                 </>
+              )}
+              {phase === 'finish' && snap.lost && (
+                <p className="wii-meta">Camera locked on your batter…</p>
               )}
             </div>
           </div>

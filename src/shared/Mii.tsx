@@ -23,6 +23,8 @@ type MiiProps = {
   /** Soccer: goalie dive lean -1..1 and reach 0..1 */
   dive?: number
   reach?: number
+  /** Lose cam: sad face + looping tear. */
+  cry?: boolean
 }
 
 /** Chubby Wii-style avatar: big head, stubby body, floating hands/shoes. */
@@ -41,21 +43,45 @@ export function Mii({
   kickSide = 'right',
   dive = 0,
   reach = 0,
+  cry = false,
 }: MiiProps) {
   const group = useRef<Group>(null)
   const handL = useRef<Group>(null)
   const handR = useRef<Group>(null)
   const footL = useRef<Group>(null)
   const footR = useRef<Group>(null)
+  const tear = useRef<Group>(null)
+  const mouth = useRef<Group>(null)
 
-  useFrame(() => {
+  useFrame((state) => {
     if (!group.current) return
     const bob = Math.sin(movePhase) * 0.03
     const diveLean = dive * 0.55
+    const sniffle = cry ? Math.sin(state.clock.elapsedTime * 2.4) * 0.025 : 0
     group.current.position.x = position[0] + dive * 0.15
     group.current.position.y =
-      position[1] + bob - crouch * 0.35 + Math.abs(dive) * 0.12 + reach * 0.18
-    group.current.rotation.z = -diveLean
+      position[1] +
+      bob -
+      crouch * 0.35 +
+      Math.abs(dive) * 0.12 +
+      reach * 0.18 +
+      sniffle
+    group.current.rotation.z = -diveLean + (cry ? sniffle * 0.8 : 0)
+
+    if (tear.current) {
+      tear.current.visible = cry
+      if (cry) {
+        const cycle = (state.clock.elapsedTime % 1.7) / 1.7
+        const drop = cycle < 0.18 ? cycle * 0.12 : 0.02 + (cycle - 0.18) * 0.5
+        tear.current.position.set(0.12, 1.12 - drop, 0.36)
+        const s = cycle < 0.12 ? 0.35 + cycle * 4 : 1
+        tear.current.scale.setScalar(s)
+      }
+    }
+    if (mouth.current) {
+      mouth.current.rotation.z = cry ? Math.PI : 0
+      mouth.current.position.y = cry ? 1.02 : 1.05
+    }
 
     if (handR.current) {
       if (gear === 'none') {
@@ -151,10 +177,35 @@ export function Mii({
         <sphereGeometry args={[0.045, 10, 10]} />
         <meshStandardMaterial color="#1d2430" />
       </mesh>
-      <mesh position={[0, 1.05, 0.32]} rotation={[0.25, 0, 0]}>
-        <torusGeometry args={[0.07, 0.015, 8, 12, Math.PI]} />
-        <meshStandardMaterial color="#c45b4a" />
-      </mesh>
+      {cry && (
+        <>
+          <mesh position={[-0.14, 1.28, 0.3]} rotation={[0, 0, 0.4]}>
+            <boxGeometry args={[0.12, 0.022, 0.02]} />
+            <meshStandardMaterial color="#1d2430" />
+          </mesh>
+          <mesh position={[0.14, 1.28, 0.3]} rotation={[0, 0, -0.4]}>
+            <boxGeometry args={[0.12, 0.022, 0.02]} />
+            <meshStandardMaterial color="#1d2430" />
+          </mesh>
+        </>
+      )}
+      <group ref={mouth} position={[0, 1.05, 0.32]} rotation={[0.25, 0, 0]}>
+        <mesh>
+          <torusGeometry args={[0.07, 0.015, 8, 12, Math.PI]} />
+          <meshStandardMaterial color="#c45b4a" />
+        </mesh>
+      </group>
+      <group ref={tear} visible={false}>
+        <mesh>
+          <sphereGeometry args={[0.032, 10, 10]} />
+          <meshStandardMaterial
+            color="#7dd3fc"
+            transparent
+            opacity={0.92}
+            roughness={0.12}
+          />
+        </mesh>
+      </group>
 
       <group ref={handL} position={[-0.48, 0.55, 0.15]}>
         <mesh castShadow>

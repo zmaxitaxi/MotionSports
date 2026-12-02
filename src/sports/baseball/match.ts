@@ -38,6 +38,9 @@ export type BaseballSnapshot = {
   won: boolean
   lost: boolean
   targetScore: number
+  /** Misses / looking strikes — 3 and you’re out. */
+  strikes: number
+  strikeOut: boolean
 }
 
 export type BaseballOptions = {
@@ -83,6 +86,9 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
   let pitchDuration = profile.pitchDuration
   let won = false
   let lost = false
+  let strikes = 0
+  let strikeOut = false
+  const STRIKE_OUT = 3
   const targetScore =
     mode === 'challenge'
       ? profile.id === 'expert'
@@ -93,6 +99,30 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
             ? 220
             : 300
       : 180
+
+  function addStrike(kind: 'miss' | 'looking' | 'foul') {
+    // Real-ish: foul with 2 strikes stays at 2; whiffs / looking always count.
+    if (kind === 'foul' && strikes >= 2) {
+      message = `Foul · still strike ${strikes}/${STRIKE_OUT}`
+      return
+    }
+    strikes = Math.min(STRIKE_OUT, strikes + 1)
+    if (strikes >= STRIKE_OUT) {
+      strikeOut = true
+      lost = true
+      message =
+        kind === 'looking'
+          ? 'Strike three — looking! You’re out!'
+          : 'Strike three — you’re out!'
+      return
+    }
+    message =
+      kind === 'looking'
+        ? `Strike ${strikes}/${STRIKE_OUT} — looking!`
+        : kind === 'foul'
+          ? `Foul · strike ${strikes}/${STRIKE_OUT}`
+          : `Swing and a miss! Strike ${strikes}/${STRIKE_OUT}`
+  }
 
   function currentPitchDuration() {
     const ramp =
@@ -195,10 +225,17 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
     queuedSwing = null
   }
 
-  function finish() {
+  function finish(reason: 'complete' | 'strikes' = 'complete') {
     over = true
     phase = 'over'
     followBall = false
+    if (reason === 'strikes' || strikeOut) {
+      lost = true
+      won = false
+      strikeOut = true
+      message = 'Three strikes — you’re out!'
+      return
+    }
     won = score >= targetScore
     lost = !won
     message = won
@@ -210,8 +247,12 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
 
   function afterPlay() {
     pitchIndex += 1
+    if (strikeOut || strikes >= STRIKE_OUT) {
+      finish('strikes')
+      return
+    }
     if (pitchesLeft <= 0) {
-      finish()
+      finish('complete')
       return
     }
     phase = 'wait'
@@ -223,9 +264,11 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
     contacted = false
     quality = null
     message =
-      mode === 'challenge'
-        ? `Next pitch is faster · ${pitchSpeedLabel()}`
-        : 'Get ready — next pitch!'
+      strikes > 0
+        ? `Strike ${strikes}/${STRIKE_OUT} — next pitch…`
+        : mode === 'challenge'
+          ? `Next pitch is faster · ${pitchSpeedLabel()}`
+          : 'Get ready — next pitch!'
     ball = { x: 0, y: 1.15, z: MOUND_Z }
     ballVel = { x: 0, y: 0, z: 0 }
   }
@@ -256,7 +299,18 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
     if (graded.quality === 'miss') {
       contacted = false
       followBall = true
-      message = 'Swing and a miss!'
+      addStrike('miss')
+      return
+    }
+
+    if (graded.quality === 'foul') {
+      contacted = true
+      ball = { x: -0.05 + pitchLane * 0.1, y: 1.18, z: PLATE_Z + 0.4 }
+      launchFromQuality(graded.quality, offset)
+      phase = 'flight'
+      followBall = true
+      flightAge = 0
+      addStrike('foul')
       return
     }
 
@@ -271,9 +325,7 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
         ? 'Get out of here…!'
         : graded.quality === 'solid'
           ? 'Crushed — tracking it…'
-          : graded.quality === 'weak'
-            ? 'Soft contact…'
-            : 'Foul!'
+          : 'Soft contact…'
   }
 
   function swingBat(power = 1) {
@@ -335,7 +387,7 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
         timing = 0.4
         quality = 'miss'
         pitchesLeft = Math.max(0, pitchesLeft - 1)
-        message = 'Strike — looking!'
+        addStrike('looking')
         phase = 'flight'
         followBall = true
         flightAge = 0
@@ -437,6 +489,8 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
     pitchDuration = profile.pitchDuration
     won = false
     lost = false
+    strikes = 0
+    strikeOut = false
   }
 
   function snapshot(): BaseballSnapshot {
@@ -464,6 +518,8 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
       won,
       lost,
       targetScore,
+      strikes,
+      strikeOut,
     }
   }
 

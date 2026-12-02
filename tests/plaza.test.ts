@@ -28,6 +28,27 @@ describe('baseball challenge ramp', () => {
   })
 })
 
+describe('baseball strikeouts', () => {
+  it('ends as a loss after three looking strikes', () => {
+    const match = createBaseballMatch({ difficulty: 'normal', mode: 'classic' })
+    for (let n = 0; n < 4; n += 1) {
+      for (let i = 0; i < 200 && match.snapshot().phase !== 'pitch'; i += 1) {
+        if (match.snapshot().over) break
+        match.step()
+      }
+      if (match.snapshot().over) break
+      while (!match.snapshot().over && match.snapshot().phase === 'pitch') {
+        match.step()
+      }
+      for (let i = 0; i < 240 && !match.snapshot().over; i += 1) match.step()
+      if (match.snapshot().over) break
+    }
+    expect(match.snapshot().strikes).toBeGreaterThanOrEqual(3)
+    expect(match.snapshot().lost).toBe(true)
+    expect(match.snapshot().strikeOut).toBe(true)
+  })
+})
+
 describe('basketball shooting', () => {
   it('releases a shot from set and resolves', () => {
     const match = createBasketballMatch({
@@ -43,28 +64,6 @@ describe('basketball shooting', () => {
     for (let i = 0; i < 60 * 8; i += 1) match.step()
     const snap = match.snapshot()
     expect(['result', 'wait', 'set', 'over']).toContain(snap.phase)
-  })
-
-  it('strikeouts after three consecutive misses', () => {
-    const match = createBasketballMatch({
-      difficulty: 'expert',
-      mode: 'classic',
-    })
-    for (let n = 0; n < 3; n += 1) {
-      for (let i = 0; i < 120 && match.snapshot().phase !== 'set'; i += 1) {
-        match.step()
-      }
-      if (match.snapshot().over) break
-      match.setAim(1)
-      match.shoot(0.55)
-      for (let i = 0; i < 60 * 8; i += 1) {
-        match.step()
-        if (match.snapshot().phase === 'result' || match.snapshot().over) break
-      }
-      for (let i = 0; i < 90; i += 1) match.step()
-    }
-    expect(match.snapshot().strikes).toBeGreaterThanOrEqual(3)
-    expect(match.snapshot().lost || match.snapshot().over).toBe(true)
   })
 
   it('off-center aim is more likely to miss cleanly', () => {

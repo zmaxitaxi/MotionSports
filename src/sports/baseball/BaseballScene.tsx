@@ -75,6 +75,7 @@ function Players({
   // Right-handed batter: third-base (left) box, chest open to first,
   // bat cocked over the right shoulder from the catcher cam.
   const slash = Math.max(snap.swing, snap.swingProgress)
+  const crying = snap.over && snap.lost
   return (
     <>
       <Mii
@@ -83,10 +84,11 @@ function Players({
         skin={character.skin}
         gear="bat"
         position={[-0.78, 0, -0.05]}
-        rotationY={1.05}
-        swing={Math.min(1, slash * 1.2)}
+        rotationY={crying ? 0.15 : 1.05}
+        swing={crying ? 0 : Math.min(1, slash * 1.2)}
         movePhase={phase.current}
         scale={1.1}
+        cry={crying}
       />
       <Mii
         color="#ef5b4d"
@@ -165,6 +167,15 @@ function Ball({ snap }: { snap: BaseballSnapshot }) {
 function CameraRig({ snap }: { snap: BaseballSnapshot }) {
   useFrame((state) => {
     const { ball } = snap
+    // Lose cam: push in on the batter’s crying face.
+    if (snap.over && snap.lost) {
+      const face = { x: -0.78, y: 1.22, z: -0.05 }
+      state.camera.position.x += (face.x + 0.05 - state.camera.position.x) * 0.07
+      state.camera.position.y += (face.y + 0.05 - state.camera.position.y) * 0.07
+      state.camera.position.z += (face.z + 1.15 - state.camera.position.z) * 0.07
+      state.camera.lookAt(face.x, face.y, face.z + 0.15)
+      return
+    }
     if (snap.followBall && (snap.phase === 'flight' || snap.phase === 'celebrate')) {
       // Wii-style chase: sit behind/beside the ball as it travels.
       const targetX = ball.x * 0.55 - 2.2
