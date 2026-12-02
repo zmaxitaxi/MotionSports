@@ -562,13 +562,6 @@
   transform: translateX(-50%);
   z-index: 5;
   min-width: min(420px, 88vw);
-.role-banner {
-  position: absolute;
-  top: 5.6rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 5;
-  min-width: min(420px, 88vw);
   padding: 0.7rem 1.1rem 0.85rem;
   border-radius: 1.15rem;
   text-align: center;
@@ -629,3 +622,6 @@
   }
   to {
     opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
