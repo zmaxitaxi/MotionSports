@@ -3,6 +3,7 @@
   padding: clamp(1.2rem, 4vw, 2.5rem);
   display: grid;
   align-content: center;
+  justify-items: center;
   gap: 1.4rem;
 }
 
@@ -31,6 +32,13 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.9rem;
   max-width: 880px;
+  width: min(880px, 100%);
+}
+
+.arcade-hero,
+.arcade-note {
+  max-width: 880px;
+  width: min(880px, 100%);
 }
 
 .arcade-card {

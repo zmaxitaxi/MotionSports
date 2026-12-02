@@ -55,6 +55,10 @@ export function PingPongApp({ onBack }: Props) {
   }, [])
 
   useEffect(() => {
+    drawTable(canvasRef.current, snap)
+  }, [snap])
+
+  useEffect(() => {
     if (phase !== 'play') return
     let frame = 0
     let last = performance.now()

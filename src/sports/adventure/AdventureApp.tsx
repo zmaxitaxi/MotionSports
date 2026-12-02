@@ -66,6 +66,10 @@ export function AdventureApp({ onBack }: Props) {
   }, [phase])
 
   useEffect(() => {
+    drawTrail(canvasRef.current, snap)
+  }, [snap])
+
+  useEffect(() => {
     if (phase !== 'play') return
     let frame = 0
     let last = performance.now()

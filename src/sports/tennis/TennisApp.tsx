@@ -66,6 +66,10 @@ export function TennisApp({ onBack }: Props) {
   }, [phase])
 
   useEffect(() => {
+    drawCourt(canvasRef.current, snap)
+  }, [snap])
+
+  useEffect(() => {
     if (phase !== 'play') return
     let frame = 0
     let last = performance.now()

@@ -18,7 +18,7 @@ function friendlyCameraError(error: unknown): Error {
     /not found/i.test(message)
   ) {
     return new Error(
-      'No webcam found on this device. Use Play with keyboard, or plug in a camera.',
+      'No webcam found on this device. Use Keyboard, or plug in a camera.',
     )
   }
   if (name === 'NotAllowedError' || /Permission|denied/i.test(message)) {

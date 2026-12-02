@@ -380,7 +380,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
                       className="wii-btn wii-btn-ghost"
                       onClick={useKeyboard}
                     >
-                      Play with keyboard
+                      Keyboard
                     </button>
                     <button
                       type="button"
