@@ -1,0 +1,69 @@
+.game-playfield { container: playfield / size; }
+
+.ms-motion-guide {
+  position: absolute;
+  z-index: 4;
+  top: 37%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.12;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px #0a2538);
+  animation: ms-stance-in 180ms ease-out;
+}
+.ms-motion-guide[hidden] { display: none; }
+.ms-motion-guide[data-stage="adjust"] { top: 12%; }
+.ms-motion-guide[data-stage="adjust"] :is(.ms-motion-prompt, svg), .ms-motion-guide:not([data-stage="adjust"]) .ms-adjust { display: none; }
+.ms-adjust {
+  margin: 0; max-width: 84cqw; padding: .5em .75em;
+  border-radius: 10px; background: #152330ee; color: #f3feff;
+  font-size: clamp(16px,2.25cqw,28px); font-weight: 850; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ms-adjust span { margin-inline-start: .55em; color: #baf8cf; }
+.ms-console .game-countdown { top: clamp(8px,2.2cqh,22px); transform: translateX(-50%); }
+.ms-motion-prompt {
+  width: max-content; max-width: 84cqw; margin: 0; padding: .42em .7em;
+  border-radius: 8px; background: #152330ee; color: #f3feff;
+  text-align: center; text-wrap: balance; font-size: clamp(16px,2.0cqw,25px); font-weight: 850;
+}
+.ms-motion-guide svg { display: block; width: clamp(192px,26cqw,340px); flex-shrink: 0; }
+
+.ms-console .game-view .game-helper .shot-cue {
+  font-size: clamp(22px,2.25cqw,38px); font-weight: 850; line-height: 1.14;
+  max-width: min(21em,57cqw); padding: .32em .55em; text-wrap: balance;
+}
+.ms-console .game-view .game-power {
+  width: min(100%,clamp(256px,30cqw,490px)); gap: .6em;
+  padding: .24em .55em; font-size: clamp(21px,1.95cqw,32px); line-height: 1.2;
+}
+.ms-console .game-view .game-power > span { white-space: nowrap; }
+.ms-console .game-view .game-power .power-meter { height: clamp(14px,1.4cqw,24px); }
+.ms-console .game-view .tracking-signal { font-size: clamp(14px,1.2cqw,19px); }
+@keyframes ms-stance-in { from { scale: .96; } to { scale: 1; } }
+
+@container playfield (max-width: 630px) {
+  .ms-motion-guide { top: 45%; }
+  .ms-motion-guide svg { width: clamp(172px,32cqw,235px); }
+  .ms-console .game-view .game-helper .shot-cue { font-size: 19px; max-width: 100%; }
+  .ms-console .game-view .game-power { font-size: 18px; }
+  .ms-console .game-view .game-bottom { flex-direction: column; align-items: stretch; gap: 5px; }
+  .ms-console .game-view .game-buttons { align-self: flex-end; }
+}
+@container playfield (max-width: 630px) and (min-height: 330px) {
+  .ms-console .game-countdown { top: 132px; }
+  .ms-motion-guide[data-stage="adjust"] { top: min(136px, 29%); }
+}
+@container playfield (max-height: 450px) {
+  .ms-motion-guide { top: 42%; }
+  .ms-motion-guide svg { width: clamp(155px,43cqh,215px); }
+  .ms-console .game-view .game-helper { gap: 3px; }
+  .ms-console .game-view .game-helper .shot-cue { font-size: 18px; }
+  .ms-console .game-view .game-power { font-size: 17px; }
+  .ms-console .game-view .tracking-signal { padding-block: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .ms-motion-guide { animation: none; } }

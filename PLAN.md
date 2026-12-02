@@ -7,7 +7,7 @@
 Launch with **Bowling, Archery, and a local championship for two or three players**. The differentiator is a championship where each player calibrates to their own comfortable movement, then uses distinct physical gestures to control a bowling ball and a bow. Judges should feel the connection between their movement and the result before hearing how the tracking works.
 
 - **First play.** Enter a name, pick one of three original avatars and a dominant hand, enable the camera, and complete a short calibration. The arcade opens with Bowling, Archery, and Championship. Aim for a first playable attempt within **15–30 seconds**, excluding the initial model download. Preselect a name and avatar to speed up the demo.
-- **Play and replay.** Each sport has a short animated tutorial, a countdown, scores, and a personal best. Championship adds player handoffs, event standings, and an animated medal podium. Results offer **Play Again** or **Rematch** with the same roster.
+- **Play and replay.** Solo camera play opens directly in the venue. Bowling gives you five seconds to aim. Once the hand ring is visible, a steady hold unlocks the sporting gesture. Championship adds player handoffs, a short animated tutorial, event standings, and an animated medal podium. Results offer **Play Again** or **Rematch** with the same roster.
 - **Art and sound.** Give Bowling a coastal arcade alley and Archery a bright outdoor range. Use one original low-poly avatar rig with three colorways for profile selection, tutorials, and podium celebrations. Build both scenes from procedural geometry. Follow the ball or arrow in flight and hold on impact. Keep the view stable in reduced-motion mode. Give pin collisions, arrow impacts, strikes, and bullseyes distinctive sounds and effects.
 - **Controls and accessibility.** Keep the lane and target clear, with the score, power, and tracking status at the edges. Include a small mirrored webcam preview, visible focus, mute, and reduced-motion support. Offer keyboard play from setup and recovery. Arrow keys aim, and holding and releasing Space charges and launches through the same game logic as the webcam.
 - **Gameplay layouts.** Default to a 3D playfield with a small corner preview. Offer **Split screen** for equal space between the game and mirrored webcam, side by side on desktop and stacked on narrow screens. Offer **Hide camera** for a full 3D view. The round and calibration continue when the layout changes. Calibration uses a larger video view with a joint overlay to help players find their framing.
@@ -29,13 +29,14 @@ Launch with **Bowling, Archery, and a local championship for two or three player
 The camera adapter produces timestamped samples. The motion engine calibrates, filters, and normalizes them. Sport recognizers produce a continuous preview plus a one-shot launch. Each simulation owns its rules and physics, and emits a scored outcome. Rendering reads simulation state. The championship reducer advances turns from completed results.
 
 ```text
-src/app/              Title, setup, arcade, HUD, results
-src/motion/           Camera, vision adapters, calibration, filtering, input types
-src/sports/           Bowling and Archery recognizers, simulations, scenes
-src/championship/     Roster, turns, placements, medals
-src/shared/           Keyboard input, audio, records, avatar components
+src/core/app/         Bowling and Archery setup, HUD, and results
+src/core/motion/      Bowling and Archery vision, calibration, filtering, and inputs
+src/core/sports/      Bowling and Archery game rules and physics
+src/sports/           Sports Plaza games and standalone teammate modules
+src/core/championship/ Roster, turns, placements, medals
+src/core/shared/      Keyboard input, audio, and records
 public/vision/        Pinned model and matching WASM
-tests/                Synthetic motion, game rules, championship
+tests/core/           Bowling, Archery, and championship tests
 ```
 
 ```ts
@@ -59,6 +60,7 @@ type MotionFrame = {
   tracking: 'acquiring' | 'ready' | 'lost'
   joints: Joints<Point & { velocity: Vec2; depthSpeed?: number }>
   rescaling?: true
+  wristOccluded?: true
   torsoTilt?: number
 }
 type Launch =
@@ -87,8 +89,8 @@ Consume each launch and result once for its active turn and attempt. Use the sam
 
 ### Bowling
 
-- **Aim and outline.** Give the player 10 seconds to aim each delivery, including the second ball in a frame. Use lateral wrist position to move the preview line. At zero lock the line and show a large hand outline, a wrist dot, and the instruction above the symbol. Require a steady match in the outline’s marked area.
-- **Swing.** Move the throwing hand back far enough to load the swing. Then swing forward and up past the starting pose to release. Use wrist travel and elbow or forearm motion when available to reject small flicks. Measure peak forward and upward wrist speed relative to the calibration, use it for ball speed, and show the measured swing on the HUD through the result.
+- **Aim and outline.** Give the player five seconds to move the throwing hand left or right and aim each delivery. When the aim locks, show a generous ring centered on the calibrated hand position. Hold anywhere in the ring for about a third of a second. Each ball gets a new aim period.
+- **Swing.** Use the held wrist pose as the starting point. Require a deliberate backswing confirmed over several samples, then detect a forward or upward follow-through from the deepest part of the swing. Carry a committed backswing through brief wrist occlusion when the elbow and shoulders remain visible. Release requires clear wrist tracking. Measure forward wrist speed over consecutive samples and show it through the result.
 - **Physics.** Step a lane, ball, and ten dynamic pins at 60 Hz. Use a sphere for the ball, simple upright pin colliders, and continuous collision detection on the ball. Resolve gutters before the rack. Count tipped or displaced pins when motion settles, with a four-second cap. Keep standing pins for the next delivery. Generate impact audio from collisions and celebrate actual strikes and spares. [Rapier rigid bodies](https://rapier.rs/docs/user_guides/javascript/rigid_bodies/)
 - **Scoring.** Play three frames and apply conventional strike and spare bonuses. Frames one and two end on a strike or after two deliveries. Frame three uses final-frame fill balls. Show pending bonuses on the scorecard and test a perfect score of **90**. [USBC scoring rules](https://bowl.com/keeping-score)
 

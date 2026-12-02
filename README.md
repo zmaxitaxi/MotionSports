@@ -18,7 +18,7 @@ Wii Sports–style webcam games in the browser.
 ```sh
 git clone https://github.com/zmaxitaxi/MotionSports.git
 cd MotionSports
-git switch cursor/motion-sports-arcade-fdc2
+git switch main
 npm ci
 npm run dev
 ```
@@ -44,15 +44,15 @@ Mute lives on the Sprint screen. Best solo finish time is stored in `localStorag
 
 ## Branch for collaborators
 
-Use **`cursor/motion-sports-arcade-fdc2`** as the shared working branch for this arcade build.
+Start from `main`. Sports Plaza games live in `src/sports/`. Bowling, Archery, and Championship live in `src/core/` and share one entry at `/core/`.
 
 ## Bowling, Archery, and championship
 
-[Play the core game on Vercel](https://motion-sports-ebon.vercel.app/)
+[Play Bowling, Archery, and Championship](https://motion-sports-ebon.vercel.app/core/)
 
-The `codex/core-games` workspace build contains Bowling, Archery, and the local championship. This work is pending integration with the Sports Plaza build.
+Choose **Bowling, Archery & Championship** from Sports Plaza or open `/core/` directly. In solo camera play, choosing a sport opens the hand outline right away.
 
-- **Bowling.** Aim during the 10-second countdown before each roll. Match your hand to the outline and hold. Swing back until the backswing loads, then swing forward and up. The measured forward swing speed drives ball speed.
+- **Bowling.** Move your throwing hand left or right during the five-second aim period. Hold anywhere in the ring. Swing back fully to load, then forward and up to roll. Each ball starts with a fresh aim period.
 - **Archery.** Match your drawing wrist to the outline. Aim with one hand while pinching your thumb and index finger on the other hand and drawing back. When the grip locks, separate your thumb and index finger to shoot.
 - **Camera view.** Choose Corner, Split screen, or Hide camera during a game. Visible previews draw the tracked body joints and the drawing hand when Archery recognizes it.
 

@@ -1,0 +1,26 @@
+.ms-playfield { width: 100%; height: 100%; position: relative; isolation: isolate; }
+.ms-scoring { position: absolute; inset: 0; z-index: 1; pointer-events: none; font-family: Nunito,'Trebuchet MS',sans-serif; color: #153b50; }
+.ms-scorecard { position: absolute; top: clamp(8px,1.8vh,18px); right: clamp(8px,1.4vw,22px); width: clamp(155px,18vw,218px); border: 2px solid #fafdfd; background: #fffffff3; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 0 1px #577c8d,0 3px 8px #173b4a40; }
+.ms-scorecard-heading { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: linear-gradient(#337fa4,#256383); padding: 3px 8px; color: white; font-size: 12px; font-weight: 750; }
+.ms-scorecard-heading b { font-size: 17px; padding-left: 3px; font-variant-numeric: tabular-nums; }
+.ms-score-frames { list-style: none; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; padding: 0; }
+.ms-score-frames li { display: grid; text-align: center; line-height: 1.12; padding: 3px 1px; gap: 1px; }
+.ms-score-frames li + li { border-left: 1px solid #b5cbd2; }
+.ms-score-frames small, .ms-score-frames span { font-size: 10px; color: #486674; }
+.ms-score-frames b { font-size: 15px; font-variant-numeric: tabular-nums; white-space: pre; }
+.ms-score-announcer { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: grid; justify-items: center; width: min(84%,450px); }
+.ms-score-pop { display: grid; text-align: center; justify-items: center; color: #fff; animation: ms-score-in .18s ease-out both; }
+.ms-score-pop strong { line-height: 1.1; font-size: clamp(31px,4.8vw,70px); font-weight: 1000; letter-spacing: -.045em; font-style: italic; color: #fff; -webkit-text-stroke: .12em #234e66; paint-order: stroke fill; text-shadow: .035em .07em 0 #17384d; }
+.ms-score-pop-special strong { color: #ffdf76; }
+.ms-score-pop span { width: max-content; max-width: 100%; margin-top: 5px; padding: 3px 12px; font-size: clamp(12px,1.3vw,17px); font-weight: 800; border: 1px solid #ffffff93; border-radius: 20px; color: #fff; background: #21475bea; }
+@keyframes ms-score-in { from { transform: translateY(5px) scale(.93); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 650px) { .ms-scorecard { width: 145px; } .ms-score-pop strong { font-size: 36px; } }
+@media (prefers-reduced-motion: reduce) { .ms-score-pop { animation: none; } }
+.ms-pin-map { position: absolute; width: clamp(65px,8vw,100px); left: clamp(8px,1.4vw,22px); top: clamp(8px,1.8vh,18px); filter: drop-shadow(0 1px 2px #15354888); }
+.ms-pin-map circle { fill: #fffdf0; stroke: #396278; stroke-width: 1.8px; }
+.ms-pin-map text { fill: #204458; text-anchor: middle; font: 800 10px Nunito,'Trebuchet MS',sans-serif; }
+
+.ms-range-distance { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; border-top: 1px solid #bdd1d4; background: #eef6f7; color: #294e61; padding: 2px 8px; font-size: 11px; }
+.ms-range-distance b { font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.ms-immersive .game-view[data-sport="archery"] .game-top > .camera-preview { top: 124px; }

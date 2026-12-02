@@ -95,3 +95,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+.arcade-card-core {
+  --card-accent: #277b75;
+  grid-column: 1 / -1;
+  text-decoration: none;
+}

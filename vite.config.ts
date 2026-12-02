@@ -21,6 +21,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(root, 'index.html'),
+        core: resolve(root, 'core/index.html'),
         sprint: resolve(root, 'src/sports/sprint/dev/index.html'),
       },
     },

@@ -79,6 +79,11 @@ export function ArcadeApp() {
             <span className="arcade-card-go">Play</span>
           </button>
         ))}
+        <a className="arcade-card arcade-card-core" href={`${import.meta.env.BASE_URL}core/`}>
+          <span className="arcade-card-title">Bowling, Archery &amp; Championship</span>
+          <span className="arcade-card-blurb">Hold your hand on the outline to play, or challenge friends in a local championship.</span>
+          <span className="arcade-card-go">Play</span>
+        </a>
       </div>
       <p className="arcade-note">
         Sprint includes Solo, Same-Mac 2P, and Online rooms — open Sprint to try.

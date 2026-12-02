@@ -1,0 +1,134 @@
+.ms-console .profile-panel { max-width: 635px; }
+.player-fields fieldset { padding: 0; border: 0; margin: 16px 0; min-width: 0; }
+.player-fields legend { color: var(--ms-ink); font-weight: 760; margin-bottom: 8px; }
+.player-fields .avatar-option { min-width: 88px; min-height: 91px; }
+.player-fields .avatar-option .ms-avatar { width: 51px; height: 51px; object-fit: contain; }
+.player-fields .form-field { margin-bottom: 18px; }
+.ms-console .roster-panel { width: min(1050px, calc(100% - 32px)); }
+.roster-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(228px, 1fr)); gap: 12px; margin-top: 18px; }
+.roster-slot { border: 1px solid var(--ms-line); border-radius: 14px; padding: 15px; min-width: 0; background: #fcfeff; }
+.roster-slot h2 { font-size: 20px; color: var(--ms-ink); margin: 0; }
+.compact-fields .avatar-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.compact-fields .avatar-option { min-width: 0; min-height: 75px; padding: 6px 3px; font-size: 12px; }
+.compact-fields .avatar-option .ms-avatar { width: 39px; height: 39px; }
+.ms-console .form-error { color: #942c3b; font-weight: 700; }
+.ms-console .calibration-panel { width: min(690px, calc(100% - 32px)); }
+.calibration-instruction { margin-top: 12px; }
+.calibration-instruction h2 { font-size: 23px; margin: 0; line-height: 1.15; }
+.calibration-instruction p { margin: 5px 0 0; }
+.calibration-progress { display: block; margin: 12px 0 0; width: 100%; height: 9px; accent-color: var(--ms-accent); }
+.ms-console .camera-preview { position: relative; }
+.motion-capture-source {
+  position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none;
+}
+.camera-preview .camera-feed, .camera-preview .camera-skeleton { position: absolute; inset: 0; width: 100%; height: 100%; }
+.camera-preview .camera-feed video { display: block; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
+.camera-preview .camera-skeleton { z-index: 1; pointer-events: none; }
+.ms-console .setup-preview { width: 100%; height: min(38vh, 320px); min-height: 148px; margin: 14px 0 0; }
+.tutorial-panel .ms-tutorial { margin-top: 19px; }
+.tutorial-panel .tutorial-steps { padding-left: 22px; line-height: 1.65; margin: 17px 0 22px; color: #325363; }
+
+.ms-console .game-view {
+  position: relative;
+  isolation: isolate;
+  background: #183138;
+  overflow: hidden;
+  width: 100%;
+  height: calc(100svh - 54px);
+  min-height: 350px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+.ms-console .game-view[data-layout="split"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.game-playfield { position: relative; isolation: isolate; min-width: 0; min-height: 0; outline: 0; }
+.game-playfield:focus-visible { outline: 0; }
+.game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.game-canvas canvas { display: block; width: 100%; height: 100%; }
+.game-hud { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.game-hud button { pointer-events: auto; }
+.game-top, .game-bottom {
+  position: absolute; left: clamp(12px, 2.4vw, 34px); right: clamp(12px, 2.4vw, 34px);
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+}
+.game-top { top: 16px; }
+.game-bottom { bottom: max(15px, env(safe-area-inset-bottom)); align-items: flex-end; }
+.game-top > .camera-preview { position: absolute; right: 0; top: 104px; width: clamp(82px, 12vw, 162px); }
+.game-view[data-sport="bowling"] .game-player { margin-left: 75px; }
+.ms-console .game-view .score-strip, .ms-console .game-view .tracking-note {
+  background: #14222ce8; border: 1px solid #ffffff38; border-radius: 8px; color: #f7fbfa; padding: 6px 10px;
+}
+.ms-console .game-view .tracking-note { width: fit-content; font-size: 12px; font-weight: 700; }
+.tracking-signal { display: flex; align-items: center; gap: 7px; }
+.tracking-signal i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: #fed17c; }
+.tracking-signal[data-tracking="live"] i { background: #a6f59a; box-shadow: 0 0 7px #a6f5988c; }
+.ms-console .game-view .shot-cue[data-ready="true"] { background: #def5bf; color: #182f23; border-color: #f5ffe0; }
+.ms-console .camera-preview { display: block; overflow: hidden; background: #13222b; border: 1px solid #ffffff45; border-radius: 9px; aspect-ratio: 4/3; }
+.game-split-feed { position: relative; display: grid; min-width: 0; min-height: 0; place-items: center; background: #101c24; border-left: 3px solid #b6cfcb; }
+.game-split-feed > .split-preview { width: 100%; height: 100%; border: 0; border-radius: 0; aspect-ratio: auto; }
+.game-split-feed > span {
+  position: absolute; inset: 14px auto auto 15px; display: flex; gap: 8px; align-items: center;
+  padding: 6px 12px; color: #f9ffff; background: #13242fe8; border: 1px solid #ffffff29; border-radius: 8px;
+}
+.ms-console .game-player { min-width: 70px; }
+.game-player span { font-size: 12px; font-weight: 800; overflow-wrap: anywhere; }
+.game-helper { min-width: 0; display: grid; gap: 7px; }
+.game-power {
+  width: min(210px, 100%); display: flex; gap: 7px; align-items: center; background: #121c26ed; color: white;
+  border: 1px solid #ffffff30; border-radius: 8px; padding: 7px 10px; font-size: 12px; font-weight: 800;
+}
+.game-power .power-meter { flex: 1; min-width: 40px; height: 8px; overflow: hidden; border-radius: 8px; background: #41575b; }
+.game-power .power-meter span { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, #8bdfae, #e0ff8a); }
+.game-power .speed-value { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.game-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end; gap: 6px; }
+.ms-console .game-buttons > .icon-button {
+  background: #152330ea; color: #f5ffff; border: 1px solid #ffffff3b; min-height: 39px; width: 39px; box-shadow: 0 2px 5px #0003;
+}
+.ms-console .game-buttons > .icon-button[aria-pressed="true"] { color: #e0ff8a; border-color: #d9f6b0; }
+.game-layout { display: flex; gap: 2px; border: 1px solid #ffffff3b; border-radius: 8px; padding: 3px; background: #14212ce8; pointer-events: auto; }
+.ms-console .game-layout button {
+  color: #eaf9f6; background: transparent; border: 0; border-radius: 5px;
+  font-size: 12px; font-weight: 750; padding: 5px 8px; min-height: 30px; white-space: nowrap;
+}
+.ms-console .game-layout button[aria-pressed="true"] { background: #cdeecb; color: #193930; }
+.ms-console .game-buttons .charge-button { min-height: 39px; padding: 6px 11px; font-size: 13px; touch-action: none; }
+.game-countdown {
+  display: grid; place-items: center; width: 1.6em; height: 1.6em; position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%); color: #f8ffe2; border-radius: 50%;
+  background: #12262bd1; font-size: clamp(42px, 7vw, 96px); font-weight: 900; line-height: 1;
+  border: 2px solid #effbd851; box-shadow: 0 12px 45px #16233055;
+}
+.game-loading { position: absolute; inset: 0; display: grid; place-items: center; gap: 8px; color: #f2fcff; background: #142631; text-align: center; z-index: 3; }
+.game-loading .button { margin: 5px; }
+.game-recovery {
+  position: absolute; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(90%, 410px);
+  padding: 17px 19px; border-radius: 14px; background: #f3fbfa; border: 1px solid #5d818c; text-align: center;
+}
+.game-recovery p { margin: 0 0 12px; font-weight: 700; }
+.game-recovery .button { margin: 3px; }
+.result-panel .screen-heading { margin-bottom: 3px; }
+.result-trophy { color: #ad7821; margin-bottom: 6px; }
+.result-number { font-size: clamp(54px, 10vw, 104px); font-weight: 900; letter-spacing: -.07em; line-height: 1; margin-top: 22px; color: #24667c; }
+.result-best { margin: 7px 0 20px; }
+.result-best strong { margin-left: 5px; }
+.result-panel .result-attempts li { display: grid; grid-template-columns: minmax(50px, 1fr) minmax(55px, .9fr) minmax(40px, .7fr); gap: 14px; }
+.result-attempts li :last-child { text-align: right; }
+.result-scroll { overflow-x: auto; }
+.result-table .event-points { display: block; font-size: 11px; color: #356d60; white-space: nowrap; }
+.result-panel .result-actions { margin-top: 23px; }
+
+@media (max-width: 700px) {
+  .ms-console .game-view[data-layout="split"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .game-split-feed { border-left: 0; border-top: 2px solid #a3c3bd; }
+  .game-split-feed > span { font-size: 12px; inset: 6px auto auto 8px; }
+  .game-layout button { font-size: 11px; padding-inline: 5px; }
+  .game-helper .tracking-note { max-width: 150px; line-height: 1.25; }
+  .game-top, .game-bottom { left: 9px; right: 9px; gap: 6px; }
+  .game-top { top: 9px; }
+  .ms-console .game-player { padding: 5px 9px; min-width: 75px; }
+}
+@media (max-width: 420px) {
+  .game-helper .tracking-note { font-size: 11px; max-width: 121px; }
+  .game-buttons { gap: 4px; }
+  .ms-console .game-buttons > .icon-button { min-height: 32px; width: 32px; padding: 4px; }
+}
