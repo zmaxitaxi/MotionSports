@@ -15,17 +15,15 @@ type Props = { onBack?: () => void; character?: MiiCharacter }
 type Sample = { t: number; x: number; y: number }
 
 /**
- * Webcam baseball swing detector.
- * Uses both instantaneous velocity and short-window wrist travel — MediaPipe
- * samples are sparse, so velocity-only checks miss a lot of real swings.
+ * Deliberate webcam swing only: needs a clear horizontal whip.
+ * Idle fidgeting / pitch-release jitters should not count.
  */
 function createSwingDetector() {
   const history: Sample[] = []
-  const WINDOW_MS = 320
+  const WINDOW_MS = 260
   let lastSampleT = -1
 
   function observe(frame: MotionFrame) {
-    // Only record when MediaPipe actually produced a new sample.
     if (frame.tMs === lastSampleT) return
     lastSampleT = frame.tMs
     const rw = frame.joints.rightWrist
@@ -37,7 +35,7 @@ function createSwingDetector() {
           ? rw
           : lw
         : rw || lw
-    if (!pick || pick.confidence < 0.12) return
+    if (!pick || pick.confidence < 0.2) return
     history.push({ t: frame.tMs, x: pick.position.x, y: pick.position.y })
     while (history.length > 0 && frame.tMs - history[0]!.t > WINDOW_MS) {
       history.shift()
@@ -47,39 +45,32 @@ function createSwingDetector() {
   function detect(frame: MotionFrame): number | null {
     observe(frame)
 
-    let bestVel = 0
-    const joints = [
-      frame.joints.rightWrist,
-      frame.joints.leftWrist,
-      frame.joints.rightElbow,
-      frame.joints.leftElbow,
-    ]
-    for (const joint of joints) {
-      if (!joint || joint.confidence < 0.12) continue
-      const speed = Math.hypot(joint.velocity.x, joint.velocity.y)
+    let bestHoriz = 0
+    let bestSpeed = 0
+    for (const joint of [frame.joints.rightWrist, frame.joints.leftWrist]) {
+      if (!joint || joint.confidence < 0.2) continue
       const horiz = Math.abs(joint.velocity.x)
-      const score = Math.max(speed, horiz * 1.3)
-      if (score > bestVel) bestVel = score
+      const speed = Math.hypot(joint.velocity.x, joint.velocity.y)
+      if (horiz > bestHoriz) bestHoriz = horiz
+      if (speed > bestSpeed) bestSpeed = speed
     }
 
-    let travel = 0
-    if (history.length >= 2) {
+    let travelX = 0
+    if (history.length >= 3) {
       let minX = history[0]!.x
       let maxX = history[0]!.x
-      let minY = history[0]!.y
-      let maxY = history[0]!.y
       for (const sample of history) {
         minX = Math.min(minX, sample.x)
         maxX = Math.max(maxX, sample.x)
-        minY = Math.min(minY, sample.y)
-        maxY = Math.max(maxY, sample.y)
       }
-      travel = Math.max(maxX - minX, maxY - minY)
+      travelX = maxX - minX
     }
 
-    // Loose thresholds for sparse webcam samples.
-    if (bestVel < 0.28 && travel < 0.055) return null
-    return Math.min(1.2, 0.55 + bestVel * 0.45 + travel * 2.5)
+    // Require a real side-to-side cut: travel AND some speed.
+    // (Previously OR + low bars → auto-swing on tiny motion at pitch release.)
+    if (travelX < 0.14 || bestHoriz < 0.85) return null
+    if (bestSpeed < 0.95) return null
+    return Math.min(1.2, 0.7 + bestHoriz * 0.25 + travelX * 1.4)
   }
 
   function reset() {
@@ -104,9 +95,15 @@ export function BaseballApp({ onBack, character }: Props) {
   const swingDetector = useRef(createSwingDetector())
   const [motionHint, setMotionHint] = useState('Show your arms in frame')
 
-  const trySwing = (power: number) => {
+  const trySwing = (power: number, fromCamera = false) => {
     if (phaseRef.current !== 'play') return false
-    if (performance.now() - lastSwing.current < 320) return false
+    if (performance.now() - lastSwing.current < 400) return false
+    const live = match.current.snapshot()
+    // Webcam: only while the pitch is actually coming in — not on release.
+    if (fromCamera) {
+      if (live.phase !== 'pitch') return false
+      if (live.ballT < 0.4 || live.ballT > 1.05) return false
+    }
     const ok = match.current.swingBat(power)
     if (ok) {
       lastSwing.current = performance.now()
@@ -121,8 +118,6 @@ export function BaseballApp({ onBack, character }: Props) {
     autoStart: true,
     onFrame: (frame) => {
       latestFrame.current = frame
-      // Keep detector warm even on the ready screen.
-      swingDetector.current.detect(frame)
     },
   })
 
@@ -151,20 +146,21 @@ export function BaseballApp({ onBack, character }: Props) {
     const tick = (now: number) => {
       if (!alive) return
 
-      // Poll latest webcam pose every game tick (not only on sparse inference).
+      // Webcam swings: only evaluate during the pitch approach window.
       if (session.inputMode === 'camera' && latestFrame.current) {
-        const power = swingDetector.current.detect(latestFrame.current)
-        if (power) {
-          trySwing(power)
+        const live = match.current.snapshot()
+        if (live.phase === 'wait') {
+          swingDetector.current.reset()
+          setMotionHint('Wait for the pitch, then whip across')
+        } else if (live.phase === 'pitch' && live.ballT >= 0.4 && live.ballT <= 1.05) {
+          const power = swingDetector.current.detect(latestFrame.current)
+          if (power) trySwing(power, true)
+          else setMotionHint('Pitch in — big side-to-side whip')
+        } else if (live.phase === 'pitch' && live.ballT < 0.4) {
+          swingDetector.current.reset()
+          setMotionHint('Ball on the way… get ready')
         } else {
-          const wrist =
-            latestFrame.current.joints.rightWrist ||
-            latestFrame.current.joints.leftWrist
-          if (wrist && wrist.confidence > 0.15) {
-            setMotionHint('Arms tracked — whip across to swing')
-          } else {
-            setMotionHint('Step back — keep both arms visible')
-          }
+          setMotionHint('Arms tracked')
         }
       }
 
@@ -222,7 +218,7 @@ export function BaseballApp({ onBack, character }: Props) {
         : snap.phase === 'celebrate'
           ? 'Outta here!'
           : snap.phase === 'wait'
-            ? 'Get ready — whip your arms or press Space'
+            ? 'Wait for the pitch — don’t swing at release'
             : snap.message
 
   return (

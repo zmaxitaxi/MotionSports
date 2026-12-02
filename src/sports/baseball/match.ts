@@ -123,11 +123,9 @@ export function createBaseballMatch() {
     flightAge = 0
     hrCounted = false
     message = 'Pitch on the way — swing through the ball!'
-    if (queuedSwing != null) {
-      const power = queuedSwing
-      queuedSwing = null
-      beginSwing(power)
-    }
+    // Do not auto-swing on release from a queued gesture — that felt like
+    // the bat firing when the pitch left the hand. Wait for a real swing.
+    queuedSwing = null
   }
 
   function finish() {
@@ -160,13 +158,13 @@ export function createBaseballMatch() {
 
   function beginSwing(power = 1) {
     if (over || swung) return false
-    if (phase === 'wait') {
-      queuedSwing = Math.max(0.85, Math.min(1.2, power))
-      swing = 1
-      message = 'Swing loaded — pitch incoming!'
-      return true
-    }
+    // Ignore swings during wait — only once the pitch is traveling.
+    if (phase === 'wait') return false
     if (phase !== 'pitch' && phase !== 'swinging') return false
+    // Too early (ball just left the hand) — ignore twitchy false positives.
+    if (phase === 'pitch' && ballT < 0.38) return false
+    // Too late — ball already past.
+    if (phase === 'pitch' && ballT > 1.08) return false
     swung = true
     swinging = true
     swing = 1

@@ -65,12 +65,18 @@ describe('baseball timing', () => {
     }
   })
 
-  it('queues an early swing during wait', () => {
+  it('ignores swings before the pitch is close enough', () => {
     const match = createBaseballMatch()
     expect(match.snapshot().phase).toBe('wait')
+    expect(match.swingBat(1)).toBe(false)
+    for (let i = 0; i < 80 && match.snapshot().phase !== 'pitch'; i += 1) {
+      match.step()
+    }
+    expect(match.snapshot().phase).toBe('pitch')
+    // Right after release — too early.
+    expect(match.swingBat(1)).toBe(false)
+    while (match.snapshot().ballT < 0.45) match.step()
     expect(match.swingBat(1)).toBe(true)
-    for (let i = 0; i < 240; i += 1) match.step()
-    expect(match.snapshot().pitchesLeft).toBeLessThan(8)
   })
 })
 
