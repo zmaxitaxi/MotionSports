@@ -1,11 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
+import { connectCamera, type CameraHandle } from '../../motion/camera'
+import { createCalibration } from '../../motion/calibration'
 import { DEMO_CALIBRATION } from '../../motion/demoProfile'
-import { createStrideRecognizer } from './motion'
+import {
+  createPoseTracker,
+  type PoseTracker,
+} from '../../motion/poseTracker'
+import type { Calibration } from '../../motion/types'
+import { createStrideRecognizer, type StrideRecognizer } from './motion'
 import { createSprintRace, type SprintSnapshot } from './race'
 import { SprintScene } from './SprintScene'
+import { WebcamPreview } from './WebcamPreview'
 import './sprint.css'
 
 type Phase = 'ready' | 'countdown' | 'racing' | 'finish'
+type InputMode = 'camera' | 'keyboard'
+type TrackingState = 'off' | 'acquiring' | 'ready' | 'lost'
 
 const emptySnapshot = (): SprintSnapshot => ({
   running: false,
@@ -32,12 +42,35 @@ function placeLabel(place: number | null): string {
 }
 
 export function SprintApp() {
-  const recognizer = useRef(createStrideRecognizer(DEMO_CALIBRATION))
   const race = useRef(createSprintRace())
+  const recognizer = useRef<StrideRecognizer>(
+    createStrideRecognizer(DEMO_CALIBRATION),
+  )
+  const calibration = useRef<Calibration>(DEMO_CALIBRATION)
+  const cameraRef = useRef<CameraHandle | null>(null)
+  const trackerRef = useRef<PoseTracker | null>(null)
+
   const [phase, setPhase] = useState<Phase>('ready')
   const [countdown, setCountdown] = useState(3)
   const [snapshot, setSnapshot] = useState<SprintSnapshot>(emptySnapshot)
-  const [hint, setHint] = useState('Tap Ready, then mash A / D to stride.')
+  const [hint, setHint] = useState(
+    'Pump your arms in front of the webcam — or use A / D.',
+  )
+  const [inputMode, setInputMode] = useState<InputMode>('camera')
+  const [tracking, setTracking] = useState<TrackingState>('off')
+  const [cameraError, setCameraError] = useState<string | null>(null)
+  const [cameraBusy, setCameraBusy] = useState(false)
+  const [previewVideo, setPreviewVideo] = useState<HTMLVideoElement | null>(
+    null,
+  )
+  const [strideFlash, setStrideFlash] = useState<'left' | 'right' | null>(null)
+
+  useEffect(() => {
+    return () => {
+      trackerRef.current?.close()
+      cameraRef.current?.stop()
+    }
+  }, [])
 
   useEffect(() => {
     if (phase !== 'countdown') return
@@ -52,13 +85,17 @@ export function SprintApp() {
         race.current.reset()
         race.current.start()
         setPhase('racing')
-        setHint('Alternate A and D. Keep a steady cadence.')
+        setHint(
+          inputMode === 'camera'
+            ? 'Pump your arms like you are running in place!'
+            : 'Alternate A and D. Keep a steady cadence.',
+        )
         return
       }
       setCountdown(ticks[index]!)
     }, 700)
     return () => window.clearInterval(id)
-  }, [phase])
+  }, [phase, inputMode])
 
   useEffect(() => {
     if (phase !== 'racing') return
@@ -66,21 +103,37 @@ export function SprintApp() {
     let frame = 0
     let last = performance.now()
     let alive = true
+    const stepMs = 1000 / 60
+    let lastInfer = 0
 
     const tick = (now: number) => {
       if (!alive) return
-      const elapsed = now - last
-      // Catch up at 60 Hz from wall clock so keyboard play stays fair.
-      const steps = Math.min(4, Math.floor(elapsed / (1000 / 60)))
-      for (let i = 0; i < steps; i += 1) {
-        race.current.step()
+
+      if (
+        inputMode === 'camera' &&
+        cameraRef.current &&
+        trackerRef.current &&
+        now - lastInfer >= 50
+      ) {
+        lastInfer = now
+        const motion = trackerRef.current.update(cameraRef.current.video, now)
+        setTracking(motion.tracking)
+        const stride = recognizer.current.update(motion)
+        if (stride) {
+          race.current.acceptStride(stride)
+          setStrideFlash(stride.side)
+        }
       }
-      if (steps > 0) last += steps * (1000 / 60)
+
+      const steps = Math.min(30, Math.floor((now - last) / stepMs))
+      for (let i = 0; i < steps; i += 1) race.current.step()
+      if (steps > 0) last += steps * stepMs
+
       const next = race.current.snapshot()
       setSnapshot(next)
       if (next.playerFinished) {
         setPhase('finish')
-        setHint('Race complete. Play again when you are ready.')
+        setHint('Nice race! Play again when you are ready.')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -90,7 +143,13 @@ export function SprintApp() {
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [phase])
+  }, [phase, inputMode])
+
+  useEffect(() => {
+    if (!strideFlash) return
+    const id = window.setTimeout(() => setStrideFlash(null), 180)
+    return () => window.clearTimeout(id)
+  }, [strideFlash])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -99,16 +158,86 @@ export function SprintApp() {
       if (key !== 'a' && key !== 'd') return
       const stride = recognizer.current.keyStride(
         key === 'a' ? 'left' : 'right',
-        race.current.snapshot().elapsedMs,
+        performance.now(),
         event.repeat,
       )
-      if (stride) race.current.acceptStride(stride)
+      if (stride) {
+        race.current.acceptStride(stride)
+        setStrideFlash(stride.side)
+        if (inputMode === 'camera') {
+          setHint('Keyboard stride counted — keep pumping or tapping.')
+        }
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [phase])
+  }, [phase, inputMode])
 
-  const onReady = () => {
+  const enableCamera = async () => {
+    setCameraBusy(true)
+    setCameraError(null)
+    try {
+      trackerRef.current?.close()
+      cameraRef.current?.stop()
+      trackerRef.current = null
+      cameraRef.current = null
+      setPreviewVideo(null)
+
+      const camera = await connectCamera()
+      const bootstrap = createCalibration()
+      const tracker = await createPoseTracker(bootstrap, { mirrored: true })
+
+      // Quick shoulder sample to personalize swing range.
+      let width: number | null = null
+      for (let i = 0; i < 12; i += 1) {
+        width = tracker.measureShoulderWidth(
+          camera.video,
+          performance.now() + i,
+        )
+        if (width) break
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      const profile = createCalibration({ shoulderWidth: width ?? undefined })
+      calibration.current = profile
+      recognizer.current = createStrideRecognizer(profile)
+
+      cameraRef.current = camera
+      trackerRef.current = tracker
+      setPreviewVideo(camera.video)
+      setInputMode('camera')
+      setTracking('acquiring')
+      setHint('Camera on — stand so your shoulders and wrists are visible.')
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Could not open the camera.'
+      setCameraError(message)
+      setInputMode('keyboard')
+      setTracking('off')
+      setHint('Camera blocked — use A / D, or allow the camera and try again.')
+    } finally {
+      setCameraBusy(false)
+    }
+  }
+
+  const useKeyboard = () => {
+    trackerRef.current?.close()
+    cameraRef.current?.stop()
+    trackerRef.current = null
+    cameraRef.current = null
+    setPreviewVideo(null)
+    calibration.current = DEMO_CALIBRATION
+    recognizer.current = createStrideRecognizer(DEMO_CALIBRATION)
+    setInputMode('keyboard')
+    setTracking('off')
+    setCameraError(null)
+    setHint('Keyboard mode — alternate A and D like running arms.')
+  }
+
+  const beginRace = () => {
+    if (inputMode === 'camera' && !cameraRef.current) {
+      setCameraError('Turn on the camera first, or switch to keyboard.')
+      return
+    }
     recognizer.current.reset()
     race.current.reset()
     setSnapshot(emptySnapshot())
@@ -121,86 +250,137 @@ export function SprintApp() {
     race.current.reset()
     setSnapshot(emptySnapshot())
     setPhase('ready')
-    setHint('Tap Ready, then mash A / D to stride.')
+    setHint(
+      inputMode === 'camera'
+        ? 'Pump your arms in front of the webcam — or use A / D.'
+        : 'Alternate A and D. Keep a steady cadence.',
+    )
   }
 
   const player = snapshot.runners.find((runner) => runner.id === 'player')!
 
   return (
-    <div className="sprint-shell">
-      <div className="sprint-stage">
-        <SprintScene snapshot={snapshot} />
-        <div className="sprint-hud">
-          <header className="sprint-brand">
-            <p className="sprint-kicker">Motion Sports</p>
+    <div className="wii-shell">
+      <div className="wii-stage">
+        <div className="sprint-canvas" aria-hidden="true">
+          <SprintScene snapshot={snapshot} />
+        </div>
+
+        <div className="wii-hud">
+          <header className="wii-brand">
+            <p className="wii-kicker">Motion Sports</p>
             <h1>Sprint</h1>
+            <p className="wii-tagline">Your body. Your controller.</p>
           </header>
 
           {phase === 'countdown' && (
-            <div className="sprint-countdown" aria-live="assertive">
+            <div className="wii-countdown" aria-live="assertive">
               {countdown}
             </div>
           )}
 
           {(phase === 'racing' || phase === 'finish') && (
-            <div className="sprint-stats">
-              <div>
+            <div className="wii-stats">
+              <div className="wii-bubble">
                 <span>Place</span>
                 <strong>{placeLabel(snapshot.place)}</strong>
               </div>
-              <div>
+              <div className="wii-bubble">
                 <span>Time</span>
                 <strong>
-                  {formatTime(
-                    player.finishTimeMs ?? snapshot.elapsedMs,
-                  )}
-                  s
+                  {formatTime(player.finishTimeMs ?? snapshot.elapsedMs)}s
                 </strong>
               </div>
-              <div>
+              <div className="wii-bubble">
                 <span>Speed</span>
                 <strong>{player.speed.toFixed(1)} m/s</strong>
               </div>
             </div>
           )}
 
-          <div className="sprint-panel">
-            {phase === 'ready' && (
-              <>
+          {strideFlash && (
+            <div className={`wii-stride wii-stride--${strideFlash}`}>
+              {strideFlash === 'left' ? 'L' : 'R'}
+            </div>
+          )}
+
+          <div className="wii-dock">
+            <WebcamPreview video={previewVideo} tracking={tracking} />
+
+            <div className="wii-panel">
+              {phase === 'ready' && (
+                <>
+                  <p>
+                    Race 100 m against two computer runners. Pump your arms on
+                    camera like a Wii Sports dash — wrists need to bounce up
+                    and down, alternating sides.
+                  </p>
+                  <div className="wii-actions">
+                    <button
+                      type="button"
+                      className="wii-btn wii-btn-primary"
+                      onClick={() => void enableCamera()}
+                      disabled={cameraBusy}
+                    >
+                      {cameraBusy
+                        ? 'Starting camera…'
+                        : previewVideo
+                          ? 'Camera ready'
+                          : 'Use webcam'}
+                    </button>
+                    <button
+                      type="button"
+                      className="wii-btn wii-btn-ghost"
+                      onClick={useKeyboard}
+                    >
+                      Play with keyboard
+                    </button>
+                    <button
+                      type="button"
+                      className="wii-btn wii-btn-go"
+                      onClick={beginRace}
+                    >
+                      Ready!
+                    </button>
+                  </div>
+                  <p className="wii-mode">
+                    Mode:{' '}
+                    <strong>
+                      {inputMode === 'camera' ? 'Webcam motion' : 'Keyboard A/D'}
+                    </strong>
+                    {tracking !== 'off' ? ` · ${tracking}` : ''}
+                  </p>
+                  {cameraError && <p className="wii-error">{cameraError}</p>}
+                </>
+              )}
+
+              {phase === 'countdown' && <p>{hint}</p>}
+
+              {phase === 'racing' && (
                 <p>
-                  Sit or stand still. Race 100 m against two computer runners.
-                  Alternate <kbd>A</kbd> and <kbd>D</kbd> for left and right
-                  strides — same cadence rules as the webcam recognizer.
+                  {hint} Distance {player.distance.toFixed(1)} m.
                 </p>
-                <button type="button" className="sprint-cta" onClick={onReady}>
-                  Ready
-                </button>
-              </>
-            )}
-            {phase === 'countdown' && <p>{hint}</p>}
-            {phase === 'racing' && (
-              <p>
-                {hint} Distance {player.distance.toFixed(1)} m.
-              </p>
-            )}
-            {phase === 'finish' && (
-              <>
-                <p>
-                  Finished in{' '}
-                  <strong>
-                    {formatTime(player.finishTimeMs ?? snapshot.elapsedMs)}s
-                  </strong>{' '}
-                  — {placeLabel(snapshot.place)} place.
-                </p>
-                <button
-                  type="button"
-                  className="sprint-cta"
-                  onClick={onPlayAgain}
-                >
-                  Play Again
-                </button>
-              </>
-            )}
+              )}
+
+              {phase === 'finish' && (
+                <>
+                  <p>
+                    Finished in{' '}
+                    <strong>
+                      {formatTime(player.finishTimeMs ?? snapshot.elapsedMs)}s
+                    </strong>{' '}
+                    — {placeLabel(snapshot.place)} place!
+                  </p>
+                  <button
+                    type="button"
+                    className="wii-btn wii-btn-go"
+                    onClick={onPlayAgain}
+                  >
+                    Play Again
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

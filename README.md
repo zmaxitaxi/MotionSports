@@ -1,12 +1,12 @@
-# Motion Sports
+# Motion Sports — Sprint
 
 **Your body. Your controller.**
 
-Webcam-powered browser arcade. This branch (`codex/sprint`) ships a **playable Sprint** minigame: race 100 m against two computer runners from your browser.
+Wii Sports–style 100 m dash in the browser. Pump your arms on a webcam (or tap **A** / **D**) to race two computer runners.
 
-## Play on your Mac (browser)
+## Play on your Mac
 
-Use Node 24 LTS (or current Node 22+) and desktop Chrome.
+Use desktop Chrome and Node 22+.
 
 ```sh
 git clone https://github.com/zmaxitaxi/MotionSports.git
@@ -18,22 +18,17 @@ npm run dev
 
 Open [http://127.0.0.1:5179](http://127.0.0.1:5179).
 
-1. Click **Ready**
-2. Wait for the 3–2–1 countdown
-3. Alternate **A** (left) and **D** (right) to stride
-4. Finish the race, then **Play Again**
+1. Click **Use webcam** and allow camera access  
+2. Stand so your shoulders and wrists are visible  
+3. Click **Ready!**  
+4. Pump your arms like running in place (alternate left/right)  
+5. Or fall back to **Play with keyboard** (**A** / **D**)
 
 ```sh
 npm test
 npm run build
 ```
 
-The full console plan (Bowling, Archery, championship, Sprint/Boxing workstreams) lives in [PLAN.md](./PLAN.md).
+The MediaPipe Pose Landmarker Lite model and WASM ship under `public/vision/`. Inference stays in the browser.
 
-## Team workflow
-
-- **Teammate 1** owns [Sprint](./PLAN.md#sprint-teammate-plan) under `src/sports/sprint/` on `codex/sprint`.
-- **Teammate 2** owns [Boxing](./PLAN.md#boxing-teammate-plan) under `src/sports/boxing/` on `codex/boxing`.
-- **Core integration** owns Bowling, Archery, the championship, the shared motion contract, and arcade routing.
-
-Sprint is playable standalone on this branch. When the shared scaffold lands on `main`, keep `src/sports/sprint/` and wire it into arcade routing.
+Full console plan: [PLAN.md](./PLAN.md).

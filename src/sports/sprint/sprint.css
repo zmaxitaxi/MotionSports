@@ -1,12 +1,17 @@
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Manrope:wght@400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap');
 
 :root {
-  --ink: #102033;
-  --foam: #f4f7fb;
-  --lane: #1f6b4a;
-  --accent: #f0b429;
-  --panel: rgba(10, 22, 36, 0.72);
-  --line: rgba(244, 247, 251, 0.18);
+  --wii-sky: #74c7ff;
+  --wii-sky-deep: #3ea0ef;
+  --wii-grass: #7ed957;
+  --wii-ink: #1d3557;
+  --wii-foam: #fffdf7;
+  --wii-panel: rgba(255, 253, 247, 0.92);
+  --wii-orange: #ff8a3d;
+  --wii-yellow: #ffd84d;
+  --wii-blue: #4ea1ff;
+  --wii-line: rgba(29, 53, 87, 0.12);
+  --wii-shadow: 0 10px 0 rgba(29, 53, 87, 0.12);
 }
 
 * {
@@ -22,173 +27,342 @@ body,
 }
 
 body {
-  font-family: Manrope, sans-serif;
-  color: var(--foam);
+  font-family: Nunito, sans-serif;
+  color: var(--wii-ink);
   background:
-    radial-gradient(circle at 20% 10%, #2d6fd4 0%, transparent 40%),
-    radial-gradient(circle at 80% 0%, #7fd0ff 0%, transparent 35%),
-    linear-gradient(160deg, #0b1a2b 0%, #16324f 45%, #1f6b4a 100%);
-}
-
-.sprint-shell {
-  min-height: 100%;
-  height: 100%;
-  display: grid;
-}
-
-.sprint-stage {
-  position: relative;
-  min-height: 100dvh;
+    radial-gradient(circle at 15% 10%, #fff7c2 0%, transparent 28%),
+    radial-gradient(circle at 85% 0%, #ffffff 0%, transparent 26%),
+    linear-gradient(180deg, var(--wii-sky) 0%, #9fd6ff 42%, var(--wii-grass) 100%);
   overflow: hidden;
 }
 
-.sprint-stage canvas {
-  position: absolute !important;
-  inset: 0;
-  width: 100% !important;
-  height: 100% !important;
+.wii-shell,
+.wii-stage {
+  position: relative;
+  height: 100%;
+  min-height: 100dvh;
 }
 
-.sprint-hud {
-  position: relative;
+.wii-stage {
+  overflow: hidden;
+}
+
+.sprint-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.sprint-canvas > div,
+.sprint-canvas canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.wii-hud {
+  position: absolute;
+  inset: 0;
   z-index: 2;
-  min-height: 100dvh;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  padding: clamp(1rem, 3vw, 2rem);
+  padding: clamp(0.9rem, 2.5vw, 1.6rem);
   pointer-events: none;
 }
 
-.sprint-brand h1 {
+.wii-brand h1 {
   margin: 0;
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: clamp(3.4rem, 10vw, 6rem);
-  letter-spacing: 0.04em;
-  line-height: 0.9;
-  text-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  font-family: Fredoka, sans-serif;
+  font-size: clamp(3.2rem, 9vw, 5.6rem);
+  line-height: 0.92;
+  letter-spacing: 0.02em;
+  color: var(--wii-foam);
+  text-shadow:
+    0 4px 0 rgba(29, 53, 87, 0.18),
+    0 14px 28px rgba(29, 53, 87, 0.28);
+  animation: wii-pop 700ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 
-.sprint-kicker {
-  margin: 0 0 0.35rem;
-  font-size: 0.85rem;
+.wii-kicker {
+  margin: 0 0 0.2rem;
+  font-family: Fredoka, sans-serif;
+  font-size: 0.95rem;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--wii-yellow);
+  text-shadow: 0 2px 0 rgba(29, 53, 87, 0.2);
 }
 
-.sprint-countdown {
+.wii-tagline {
+  margin: 0.35rem 0 0;
+  color: rgba(255, 253, 247, 0.92);
+  font-weight: 700;
+  text-shadow: 0 2px 8px rgba(29, 53, 87, 0.25);
+}
+
+.wii-countdown {
   place-self: center;
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: clamp(6rem, 22vw, 11rem);
-  line-height: 1;
-  color: var(--foam);
-  text-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  animation: pulse 0.7s ease-in-out;
+  font-family: Fredoka, sans-serif;
+  font-size: clamp(6rem, 24vw, 11rem);
+  color: var(--wii-foam);
+  text-shadow: 0 12px 0 rgba(29, 53, 87, 0.2);
+  animation: wii-bounce 0.65s ease;
 }
 
-.sprint-stats {
+.wii-stats {
   position: absolute;
-  top: clamp(1rem, 3vw, 2rem);
-  right: clamp(1rem, 3vw, 2rem);
+  top: clamp(0.9rem, 2.5vw, 1.6rem);
+  right: clamp(0.9rem, 2.5vw, 1.6rem);
   display: grid;
-  gap: 0.65rem;
-  min-width: 8.5rem;
+  gap: 0.55rem;
 }
 
-.sprint-stats div {
-  padding: 0.7rem 0.9rem;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  backdrop-filter: blur(10px);
+.wii-bubble {
+  min-width: 7.5rem;
+  padding: 0.55rem 0.8rem 0.65rem;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  border-radius: 1.2rem;
+  background: var(--wii-panel);
+  box-shadow: var(--wii-shadow);
 }
 
-.sprint-stats span {
+.wii-bubble span {
   display: block;
-  margin-bottom: 0.15rem;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
+  font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  opacity: 0.75;
+  opacity: 0.65;
 }
 
-.sprint-stats strong {
-  font-family: 'Bebas Neue', sans-serif;
+.wii-bubble strong {
+  font-family: Fredoka, sans-serif;
+  font-size: 1.55rem;
+  color: var(--wii-ink);
+}
+
+.wii-stride {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  translate: -50% -50%;
+  width: 4.2rem;
+  height: 4.2rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 4px solid #fff;
+  background: var(--wii-orange);
+  color: white;
+  font-family: Fredoka, sans-serif;
   font-size: 1.8rem;
-  letter-spacing: 0.03em;
+  box-shadow: var(--wii-shadow);
+  animation: wii-flash 180ms ease;
 }
 
-.sprint-panel {
-  justify-self: start;
-  max-width: 34rem;
-  padding: 1rem 1.15rem;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  backdrop-filter: blur(12px);
+.wii-stride--left {
+  background: var(--wii-blue);
+}
+
+.wii-dock {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: end;
   pointer-events: auto;
 }
 
-.sprint-panel p {
-  margin: 0 0 0.9rem;
-  line-height: 1.45;
+.wii-cam {
+  position: relative;
+  width: min(220px, 34vw);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 4px solid #fff;
+  border-radius: 1.25rem;
+  background: #123;
+  box-shadow: var(--wii-shadow);
 }
 
-.sprint-panel kbd {
-  display: inline-block;
-  padding: 0.05rem 0.4rem;
-  border: 1px solid var(--line);
-  border-radius: 0.25rem;
-  background: rgba(255, 255, 255, 0.08);
-  font-family: Manrope, sans-serif;
-  font-size: 0.85em;
+.wii-cam canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #0b2740;
 }
 
-.sprint-cta {
-  appearance: none;
-  border: 0;
+.wii-cam-label {
+  position: absolute;
+  left: 0.55rem;
+  bottom: 0.45rem;
+  padding: 0.2rem 0.55rem;
   border-radius: 999px;
-  padding: 0.75rem 1.35rem;
-  background: var(--accent);
-  color: var(--ink);
-  font: inherit;
+  background: rgba(29, 53, 87, 0.78);
+  color: white;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.wii-cam--ready {
+  box-shadow:
+    var(--wii-shadow),
+    0 0 0 3px rgba(126, 217, 87, 0.55);
+}
+
+.wii-cam--lost,
+.wii-cam--acquiring {
+  box-shadow:
+    var(--wii-shadow),
+    0 0 0 3px rgba(255, 138, 61, 0.45);
+}
+
+.wii-panel {
+  max-width: 36rem;
+  padding: 1rem 1.15rem 1.1rem;
+  border: 4px solid #fff;
+  border-radius: 1.5rem;
+  background: var(--wii-panel);
+  box-shadow: var(--wii-shadow);
+  animation: wii-rise 500ms ease both;
+}
+
+.wii-panel p {
+  margin: 0 0 0.85rem;
+  line-height: 1.45;
   font-weight: 700;
-  letter-spacing: 0.02em;
+}
+
+.wii-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-bottom: 0.65rem;
+}
+
+.wii-btn {
+  appearance: none;
+  border: 3px solid rgba(29, 53, 87, 0.12);
+  border-radius: 999px;
+  padding: 0.7rem 1.15rem;
+  font: inherit;
+  font-weight: 800;
   cursor: pointer;
-  transition: transform 160ms ease, filter 160ms ease;
+  transition:
+    transform 140ms ease,
+    filter 140ms ease;
 }
 
-.sprint-cta:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.05);
+.wii-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.03);
 }
 
-.sprint-cta:active {
+.wii-btn:active:not(:disabled) {
   transform: translateY(1px);
 }
 
-@keyframes pulse {
+.wii-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.wii-btn-primary {
+  background: var(--wii-blue);
+  color: white;
+  border-color: transparent;
+}
+
+.wii-btn-ghost {
+  background: white;
+  color: var(--wii-ink);
+}
+
+.wii-btn-go {
+  background: var(--wii-orange);
+  color: white;
+  border-color: transparent;
+  box-shadow: 0 4px 0 rgba(180, 78, 18, 0.35);
+}
+
+.wii-mode {
+  margin: 0;
+  font-size: 0.92rem;
+  opacity: 0.85;
+}
+
+.wii-error {
+  margin: 0.55rem 0 0;
+  color: #c2410c;
+}
+
+@keyframes wii-pop {
   from {
-    transform: scale(0.84);
-    opacity: 0.35;
+    transform: scale(0.86) translateY(10px);
+    opacity: 0;
   }
   to {
-    transform: scale(1);
+    transform: scale(1) translateY(0);
     opacity: 1;
   }
 }
 
-@media (max-width: 720px) {
-  .sprint-stats {
+@keyframes wii-rise {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes wii-bounce {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.2;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes wii-flash {
+  from {
+    transform: translate(-50%, -50%) scale(0.7);
+    opacity: 0.2;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .wii-dock {
+    grid-template-columns: 1fr;
+  }
+
+  .wii-cam {
+    width: min(100%, 280px);
+  }
+
+  .wii-stats {
     position: static;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-top: 0.75rem;
+    margin-bottom: 0.6rem;
   }
 
-  .sprint-stats strong {
-    font-size: 1.35rem;
+  .wii-bubble {
+    min-width: 0;
   }
 
-  .sprint-hud {
-    gap: 0.75rem;
+  .wii-bubble strong {
+    font-size: 1.2rem;
   }
 }

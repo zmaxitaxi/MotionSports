@@ -122,7 +122,9 @@ function rankPlaces(
 export function createSprintRace() {
   let running = false
   let elapsedMs = 0
-  let lastStrideMs: number | null = null
+  // Stride timestamps may be wall-clock (keyboard/webcam). Coasting uses race time.
+  let lastStrideStamp: number | null = null
+  let lastStrideAtRaceMs: number | null = null
   const strideGapsMs: number[] = []
   let cadence = 0
 
@@ -142,11 +144,11 @@ export function createSprintRace() {
       me.targetSpeed = 0
       return
     }
-    if (lastStrideMs === null) {
+    if (lastStrideAtRaceMs === null) {
       me.targetSpeed = 0
       return
     }
-    if (elapsedMs - lastStrideMs > COAST_MS) {
+    if (elapsedMs - lastStrideAtRaceMs > COAST_MS) {
       me.targetSpeed = 0
       return
     }
@@ -198,8 +200,8 @@ export function createSprintRace() {
     if (!running) return
     if (player().finishTimeMs !== null) return
 
-    if (lastStrideMs !== null) {
-      const gap = stride.tMs - lastStrideMs
+    if (lastStrideStamp !== null) {
+      const gap = stride.tMs - lastStrideStamp
       if (gap > 0) {
         strideGapsMs.push(gap)
         while (strideGapsMs.length > 4) strideGapsMs.shift()
@@ -208,7 +210,8 @@ export function createSprintRace() {
     } else {
       cadence = DEFAULT_CADENCE
     }
-    lastStrideMs = stride.tMs
+    lastStrideStamp = stride.tMs
+    lastStrideAtRaceMs = elapsedMs
     refreshPlayerTarget()
   }
 
@@ -228,7 +231,8 @@ export function createSprintRace() {
   function reset() {
     running = false
     elapsedMs = 0
-    lastStrideMs = null
+    lastStrideStamp = null
+    lastStrideAtRaceMs = null
     strideGapsMs.length = 0
     cadence = 0
     for (const runner of runners) {
