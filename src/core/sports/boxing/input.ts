@@ -7,10 +7,10 @@ import { createBoxingRecognizer } from '../../../sports/boxing/motion'
 import type { Calibration, MotionFrame } from '../../../sports/boxing/motion'
 import { createPoseScale } from '../../../sports/boxing/poseScale'
 
-const joints = ['leftShoulder', 'rightShoulder', 'leftElbow', 'rightElbow', 'leftWrist', 'rightWrist'] as const
+const joints = ['leftShoulder', 'rightShoulder', 'leftElbow', 'rightElbow', 'leftWrist', 'rightWrist', 'leftIndex', 'rightIndex', 'leftPinky', 'rightPinky'] as const
 const sides = ['left', 'right'] as const
 const staleAfterMs = 150
-const framing = 'Move back until your shoulders and wrists are in view'
+const framing = 'Move back until your shoulders and punching hand are in view'
 
 type Reading = {
   ready: boolean
@@ -120,10 +120,10 @@ export function createBoxingInput(calibration?: Calibration) {
       frame.stepping = tMs < steppingUntil
       const { guard, action } = recognizer.update(frame)
       const ready = recognizer.ready()
-      const wristsVisible = [frame.joints.leftWrist, frame.joints.rightWrist].every(wrist => (wrist?.confidence ?? 0) >= JOINT_CONFIDENCE)
-      const message = guard ? 'Guard active' : ready && wristsVisible ? (position ? 'Tracking live' : 'Keep your ankles in view for footwork')
-        : wristsVisible ? 'Hold your wrists apart near shoulder height' : framing
-      current = { ready: ready && (wristsVisible || guard), message, guard, action, position }
+      const handVisible = [frame.joints.leftWrist, frame.joints.rightWrist].some(wrist => (wrist?.confidence ?? 0) >= .45)
+      const message = guard ? 'Guard held' : ready ? (position ? 'Move either hand to punch' : 'Tracking live · Show your ankles to move')
+        : handVisible ? 'Hold still briefly to get ready' : framing
+      current = { ready, message, guard, action, position }
       return current
     },
   }

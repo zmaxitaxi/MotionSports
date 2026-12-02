@@ -124,6 +124,26 @@ test('shared camera frames drive one launch at either distance and clear stale t
   }
 });
 
+test('a compact movement can punch with either wrist when the other is outside the camera', () => {
+  for (const side of ['left', 'right'] as const) {
+    const input = createBoxingInput();
+    const read = (time: number, x = 0, y = 0) => {
+      const frame = cameraFrame(time, .24);
+      const wrist = frame.sample.joints[`${side}Wrist`]!;
+      wrist.position.x += x * .24;
+      wrist.position.y += y * .24;
+      delete frame.sample.joints[side === 'left' ? 'rightWrist' : 'leftWrist'];
+      return input.update(frame, time);
+    };
+    for (let t = 0; t < 200; t += 50) read(t);
+    assert.equal(read(200, .02, -.02).action, null);
+    const moved = read(250, .14, -.18);
+    assert.equal(moved.ready, true);
+    assert.deepEqual(moved.action, { type: 'punch', side, tMs: 250 });
+    assert.equal(read(300, .18, -.22).action, null);
+  }
+});
+
 test('the arcade session reports a hit once and starts a clean rematch', () => {
   const session = createBoxingSession();
   const update = (dt: number, nowMs: number, options: Partial<BoxingSessionInput> = {}) =>
@@ -154,6 +174,19 @@ test('the rival telegraphs and resolves each defensive state exactly once', () =
     advance(match, 14);
     assert.equal(match.snapshot().player, expected);
   }
+});
+
+test('a held guard interrupts an unfinished swing and stays active until release', () => {
+  const match = createBoxingMatch();
+  match.acceptAction({ type: 'punch', side: 'left', tMs: 1 });
+  advance(match, 3);
+  match.setGuard(true);
+  assert.equal(match.snapshot().playerPhase, 'guard');
+  advance(match, 12);
+  assert.equal(match.snapshot().rival, 100);
+  assert.equal(match.snapshot().playerPhase, 'guard');
+  match.setGuard(false);
+  assert.equal(match.snapshot().playerPhase, 'idle');
 });
 
 test('player hit delay, lockout, timeout and frozen result', () => {
@@ -422,4 +455,16 @@ test('guard accepts stacked wrists and one partly hidden wrist, then clears on t
     assert.deepEqual(motion.update(obscured), { guard: false, action: null });
     assert.equal(motion.update(frame(time += 50)).guard, false);
   }
+});
+
+test('holding one wrist with the other hand keeps the guard up until release', () => {
+  const motion = createBoxingRecognizer({ swing: { range: 1, referenceSpeed: 2 } });
+  for (let t = 0; t < 400; t += 50) motion.update(frame(t));
+  for (let t = 400; t <= 2800; t += 50) {
+    const holding = frame(t, -.26, 0, -.29);
+    holding.joints.leftIndex = { position: { x: .24, y: .2 }, velocity: { x: 0, y: 0 }, confidence: .92 };
+    holding.joints.rightWrist!.confidence = t > 650 ? .40 : 1;
+    assert.deepEqual(motion.update(holding), { guard: t >= 550, action: null });
+  }
+  assert.deepEqual(motion.update(frame(2850)), { guard: false, action: null });
 });

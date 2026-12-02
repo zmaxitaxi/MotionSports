@@ -27,6 +27,7 @@ export function createBoxingMatch(seed = 1) {
   let result: Result | null = null;
   let action: BoxingAction | null = null;
   let actionStart = 0;
+  let interrupted = false;
   let lastTimestamp = -Infinity;
   let rivalSide: Side = 'left';
   let contact = false;
@@ -40,13 +41,18 @@ export function createBoxingMatch(seed = 1) {
   let rivalStride = 0;
 
   function playerPhase() {
-    if (action?.type === 'punch' && tick - actionStart < 27) return 'punch';
-    if (action?.type === 'dodge' && tick - actionStart < 15) return 'dodge';
-    return guard ? 'guard' : 'idle';
+    if (guard) return 'guard';
+    if (!interrupted && action?.type === 'punch' && tick - actionStart < 27) return 'punch';
+    if (!interrupted && action?.type === 'dodge' && tick - actionStart < 15) return 'dodge';
+    return 'idle';
   }
 
   return {
-    setGuard(value: boolean) { if (!result) guard = value; },
+    setGuard(value: boolean) {
+      if (result) return;
+      guard = value;
+      if (guard) interrupted = true;
+    },
     moveTo(position: RingPosition | null) {
       target = position && Number.isFinite(position.x) && Number.isFinite(position.z)
         ? { x: clamp(position.x, -1, 1), z: clamp(position.z, 0.35, 0.94) }
@@ -54,9 +60,10 @@ export function createBoxingMatch(seed = 1) {
     },
     acceptAction(next: BoxingAction) {
       const lock = action?.type === 'punch' ? 27 : 23;
-      if (result || !Number.isFinite(next.tMs) || next.tMs <= lastTimestamp || (action && tick - actionStart < lock)) return;
+      if (result || guard || !Number.isFinite(next.tMs) || next.tMs <= lastTimestamp || (action && tick - actionStart < lock)) return;
       action = next;
       actionStart = tick;
+      interrupted = false;
       lastTimestamp = next.tMs;
     },
     step() {
@@ -82,7 +89,7 @@ export function createBoxingMatch(seed = 1) {
       const aligned = Math.abs(playerPosition.x - rivalPosition.x) <= 0.40;
       const inReach = aligned && Math.abs(playerPosition.z - rivalPosition.z) <= 0.60;
       contact = cycle === 90 && inReach && phase !== 'dodge';
-      const playerContact = action?.type === 'punch' && tick - actionStart === 7;
+      const playerContact = phase === 'punch' && tick - actionStart === 7;
       playerImpact = Boolean(playerContact && inReach);
       if (playerImpact) {
         rival = Math.max(0, rival - 11);

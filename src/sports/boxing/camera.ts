@@ -5,7 +5,8 @@ import type { BoxingAction, RingPosition } from './match.ts';
 
 type Reading = { message: string; guard: boolean; action: BoxingAction | null; position: RingPosition | null };
 export type CameraSession = { sample(now: number): Reading; reset(): void; stop(): void };
-const JointIndexes = { leftShoulder: 11, rightShoulder: 12, leftWrist: 15, rightWrist: 16, leftElbow: 13, rightElbow: 14 } as const;
+const JointIndexes = { leftShoulder: 11, rightShoulder: 12, leftWrist: 15, rightWrist: 16, leftElbow: 13, rightElbow: 14,
+  leftIndex: 19, rightIndex: 20, leftPinky: 17, rightPinky: 18 } as const;
 const idle = (message: string): Reading => ({ message, guard: false, action: null, position: null });
 
 
@@ -44,19 +45,17 @@ export async function openCamera(video: HTMLVideoElement, signal: AbortSignal): 
 
     const recognizer = createBoxingRecognizer({ swing: { range: 0.85, referenceSpeed: 2.0 } });
     const footwork = createFootworkTracker();
-    const recover = 'Keep both shoulders and wrists in view. Start with your wrists apart near shoulder height.';
+    const recover = 'Keep both shoulders and at least one hand in view.';
     let current = idle(recover);
     let lastVideoTime = -1;
     let previous: MotionFrame | null = null;
     let lastSample = -Infinity;
-    let goodSince: number | null = null;
     let previousPosition: RingPosition | null = null;
     let steppingUntil = 0;
 
     function reset() {
       recognizer.reset();
       previous = null;
-      goodSince = null;
       previousPosition = null;
       steppingUntil = 0;
       current = idle(recover);
@@ -125,11 +124,8 @@ export async function openCamera(video: HTMLVideoElement, signal: AbortSignal): 
           previousPosition = position;
           frame.stepping = now < steppingUntil;
           const input = recognizer.update(frame);
-          const wristsVisible = (frame.joints.leftWrist?.confidence ?? 0) >= 0.6
-            && (frame.joints.rightWrist?.confidence ?? 0) >= 0.6;
-          goodSince = wristsVisible ? (goodSince ?? now) : null;
-          const ready = position ? 'Footwork tracking active.' : 'Keep both ankles in view and stand still briefly to start moving.';
-          current = { ...input, position, message: input.guard ? 'Guard active' : goodSince !== null && now - goodSince > 400 ? ready : recover };
+          const ready = position ? 'Move either hand to punch.' : 'Show your ankles to use footwork.';
+          current = { ...input, position, message: input.guard ? 'Guard held' : recognizer.ready() ? ready : recover };
           return current;
         } catch {
           reset();

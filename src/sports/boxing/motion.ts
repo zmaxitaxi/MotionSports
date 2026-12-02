@@ -2,7 +2,7 @@ import type { BoxingAction, Side } from './match';
 
 type Vec = { x: number; y: number };
 type Joint = { position: Vec; velocity: Vec; confidence: number };
-type JointName = `${Side}${'Shoulder' | 'Wrist' | 'Elbow'}`;
+type JointName = `${Side}${'Shoulder' | 'Wrist' | 'Elbow' | 'Index' | 'Pinky'}`;
 export type MotionFrame = {
   tMs: number;
   tracking: 'acquiring' | 'ready' | 'lost';
@@ -12,221 +12,166 @@ export type MotionFrame = {
   stepping?: boolean;
 };
 export type Calibration = { swing: { range: number; referenceSpeed: number } };
+
+type Arm = { wrist: Vec; velocity: Vec; reach: number | undefined; extension: number | undefined; elbow: Joint | undefined };
+type ArmState = { home: Arm; previous: Arm; since: number; stillSince: number | null; spent: boolean };
 const sides = ['left', 'right'] as const;
+const idle = { guard: false, action: null };
+const wristConfidence = .45;
+const gapLimitMs = 150;
+const readyMs = 120;
+const holdMs = 120;
 const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
+const offset = (a: Vec, b: Vec) => ({ x: a.x - b.x, y: a.y - b.y });
+const dot = (a: Vec, b: Vec) => a.x * b.x + a.y * b.y;
+const magnitude = ({ x, y }: Vec) => Math.hypot(x, y);
+const visible = (joint: Joint | undefined, floor = wristConfidence): joint is Joint => !!joint && joint.confidence >= floor;
+const change = (a: number | undefined, b: number | undefined) => a !== undefined && b !== undefined ? a - b : 0;
+
+function contact(frame: MotionFrame, width: number, holding: boolean) {
+  const { joints } = frame;
+  const { leftWrist, rightWrist } = joints;
+  if (!visible(leftWrist, .30) || !visible(rightWrist, .30) || (!visible(leftWrist) && !visible(rightWrist))) return false;
+  const gap = distance(leftWrist.position, rightWrist.position) / width;
+  if (gap <= (holding ? .45 : .30)) return true;
+  if (gap > (holding ? .66 : .52)) return false;
+  return sides.some(side => {
+    const wrist = side === 'left' ? rightWrist : leftWrist;
+    return (['Index', 'Pinky'] as const).some(finger => {
+      const point = joints[`${side}${finger}`];
+      return visible(point) && distance(point.position, wrist.position) <= width * (holding ? .23 : .16);
+    });
+  });
+}
 
 export function createBoxingRecognizer(profile: Calibration) {
   const { range, referenceSpeed } = profile.swing;
+  let states: Partial<Record<Side, ArmState>> = {};
   let last = -Infinity;
-  let reference: { wrists: Vec[]; angle: number; since: number } | null = null;
-  let locked = false;
-  let armed = [true, true];
-  let forwardOrigin: MotionFrame['forwardReach'];
-  let previousReach: MotionFrame['forwardReach'];
-  let forwardHeld = [false, false];
-  let armOrigin: MotionFrame['armExtension'];
-  let previousExtension: MotionFrame['armExtension'];
-  let armHeld = [false, false];
-  let elbowOrigin: Partial<Record<Side, number>> = {};
-  let raiseHeld = [false, false];
+  let tracked = false;
   let guardSince: number | null = null;
-  let wristsTogether = false;
-  let lean: Side | null = null;
-  let leanCount = 0;
-  let dodgeArmed = true;
-  let wristDodgeArmed = true;
+  let together = false;
+  let neutralAngle: number | null = null;
+  let previousLean: Side | null = null;
+  let leanFrames = 0;
+  let leanAvailable = true;
+  let handDodgeAvailable = true;
 
   function reset() {
+    states = {};
     last = -Infinity;
-    reference = null;
-    locked = false;
-    armed = [true, true];
-    forwardOrigin = undefined;
-    previousReach = undefined;
-    forwardHeld = [false, false];
-    armOrigin = undefined;
-    previousExtension = undefined;
-    armHeld = [false, false];
-    elbowOrigin = {};
-    raiseHeld = [false, false];
+    tracked = false;
     guardSince = null;
-    wristsTogether = false;
-    lean = null;
-    leanCount = 0;
-    dodgeArmed = true;
-    wristDodgeArmed = true;
+    together = false;
+    neutralAngle = null;
+    previousLean = null;
+    leanFrames = 0;
+    leanAvailable = handDodgeAvailable = true;
   }
 
   return {
     reset,
-    ready: () => locked,
+    ready: () => tracked,
     update(frame: MotionFrame): { guard: boolean; action: BoxingAction | null } {
-      const idle = { guard: false, action: null };
       const { tMs, joints } = frame;
       const { leftShoulder, rightShoulder, leftWrist, rightWrist } = joints;
-      if (frame.tracking !== 'ready' || !Number.isFinite(tMs) || tMs <= last ||
-        !leftShoulder || !rightShoulder || !leftWrist || !rightWrist ||
-        [leftShoulder, rightShoulder].some(joint => joint.confidence < 0.6)) {
+      if (frame.tracking !== 'ready' || !Number.isFinite(tMs) || !visible(leftShoulder, .60) || !visible(rightShoulder, .60)) {
         reset();
         return idle;
       }
-      if (tMs - last > 150) reset();
+      if (tMs <= last) return { guard: guardSince !== null && last - guardSince >= holdMs, action: null };
+      if (tMs - last > gapLimitMs) reset();
       const dt = (tMs - last) / 1000;
-      const olderReach = previousReach;
-      const olderExtension = previousExtension;
-      previousReach = frame.forwardReach;
-      previousExtension = frame.armExtension;
       last = tMs;
-      const center = {
-        x: (leftShoulder.position.x + rightShoulder.position.x) / 2,
-        y: (leftShoulder.position.y + rightShoulder.position.y) / 2,
-      };
-      const wrists = [leftWrist, rightWrist].map(({ position }) => ({ x: position.x - center.x, y: position.y - center.y }));
-      const velocities = [leftWrist.velocity, rightWrist.velocity];
-      function elbowHeight(side: Side) {
+      const span = offset(rightShoulder.position, leftShoulder.position);
+      const width = magnitude(span);
+      if (!Number.isFinite(width) || width < .08) { reset(); return idle; }
+      const center = { x: (leftShoulder.position.x + rightShoulder.position.x) / 2, y: (leftShoulder.position.y + rightShoulder.position.y) / 2 };
+      const angle = Math.atan2(span.y, span.x);
+      neutralAngle ??= angle;
+      const tilt = Math.atan2(Math.sin(angle - neutralAngle), Math.cos(angle - neutralAngle));
+      const lean = Math.abs(tilt) >= .155 ? (tilt < 0 ? 'right' : 'left') : null;
+      leanFrames = lean ? (lean === previousLean ? leanFrames + 1 : 1) : 0;
+      previousLean = lean;
+      if (Math.abs(tilt) <= .07) leanAvailable = true;
+
+      const pair = visible(leftWrist) && visible(rightWrist) ? offset(rightWrist.position, leftWrist.position) : null;
+      const closing = !!(pair && leftWrist && rightWrist && magnitude(pair) <= width * .46
+        && dot(leftWrist.velocity, pair) > .08 && dot(rightWrist.velocity, pair) < -.08);
+      const touching = contact(frame, width, guardSince !== null);
+      const release = together && !touching && !closing;
+      together = touching || closing;
+      guardSince = touching ? guardSince ?? tMs : null;
+      const guard = guardSince !== null && tMs - guardSince >= holdMs;
+      const blocked = together || release;
+      const arms: Partial<Record<Side, Arm>> = {};
+      for (const side of sides) {
+        const wrist = joints[`${side}Wrist`];
+        if (!visible(wrist)) { delete states[side]; continue; }
         const elbow = joints[`${side}Elbow`];
-        return elbow && elbow.confidence >= 0.6 ? elbow.position.y - center.y : undefined;
+        arms[side] = {
+          wrist: offset(wrist.position, center), velocity: wrist.velocity, reach: frame.forwardReach?.[side],
+          extension: frame.armExtension?.[side], elbow: visible(elbow) ? { ...elbow, position: offset(elbow.position, center) } : undefined,
+        };
+        const current = arms[side]!;
+        states[side] ??= { home: current, previous: current, since: tMs, stillSince: null, spent: false };
       }
-      const shoulderWidth = distance(leftShoulder.position, rightShoulder.position);
-      const wristGap = distance(wrists[0], wrists[1]);
-      const wristsVisible = Math.min(leftWrist.confidence, rightWrist.confidence) >= 0.6;
-      // One wrist can partly occlude the other when they overlap in the camera view.
-      const wristsOverlapping = shoulderWidth > 0
-        && Math.max(leftWrist.confidence, rightWrist.confidence) >= 0.6
-        && Math.min(leftWrist.confidence, rightWrist.confidence) >= 0.3
-        && wristGap <= shoulderWidth * (wristsTogether ? 0.30 : 0.22);
-      if (!wristsVisible && !wristsOverlapping) {
-        reset();
-        return idle;
-      }
-      wristsTogether = shoulderWidth > 0 && (
-        wristsVisible ? wristGap <= shoulderWidth * (wristsTogether ? 0.34 : 0.26) : wristsOverlapping
-      );
-      guardSince = wristsTogether ? (guardSince ?? tMs) : null;
-      const guard = guardSince !== null && tMs - guardSince >= 120;
-      if (!wristsVisible) {
-        if (!locked) reference = null;
-        armed = [false, false];
-        lean = null;
-        leanCount = 0;
-        previousReach = undefined;
-        previousExtension = undefined;
-        return { guard, action: null };
-      }
-      const angle = Math.atan2(rightShoulder.position.y - leftShoulder.position.y,
-        rightShoulder.position.x - leftShoulder.position.x) * 180 / Math.PI;
-      if (!locked) {
-        if (wristsTogether) {
-          reference = null;
-          return { guard, action: null };
-        }
-        if (!reference || wrists.some((wrist, i) => distance(wrist, reference!.wrists[i]) > range * 0.16)) {
-          reference = { wrists, angle, since: tMs };
-        }
-        locked = tMs - reference.since >= 300;
-        if (locked) {
-          forwardOrigin = { ...frame.forwardReach };
-          armOrigin = { ...frame.armExtension };
-          elbowOrigin = { left: elbowHeight('left'), right: elbowHeight('right') };
-        }
-        return idle;
-      }
-      if (!reference) return idle;
-      const neutral = reference;
+      tracked = guard || sides.some(side => states[side] && tMs - states[side]!.since >= readyMs);
+      const left = arms.left, right = arms.right;
+      const leftHome = states.left?.home, rightHome = states.right?.home;
+      const lateral = left && right && leftHome && rightHome ? [left.wrist.x - leftHome.wrist.x, right.wrist.x - rightHome.wrist.x] : [0, 0];
+      if (lateral.every(move => Math.abs(move) <= range * .16)) handDodgeAvailable = true;
+      const dodge = [-1, 1].find(sign => !!left && !!right && lateral.every(move => move * sign >= range * .23)
+        && left.velocity.x * sign >= referenceSpeed * .28 && right.velocity.x * sign >= referenceSpeed * .28);
 
-      const offsets = wrists.map((wrist, i) => distance(wrist, neutral.wrists[i]));
-      const tilt = ((angle - neutral.angle + 540) % 360) - 180;
-      const direction = Math.abs(tilt) >= 9 ? (tilt < 0 ? 'right' : 'left') : null;
-      leanCount = direction === null ? 0 : direction === lean ? leanCount + 1 : 1;
-      lean = direction;
-      const wristShifts = wrists.map((wrist, i) => wrist.x - neutral.wrists[i].x);
-      if (Math.abs(tilt) <= 4) dodgeArmed = true;
-      if (wristShifts.every(shift => Math.abs(shift) <= range * 0.16)) wristDodgeArmed = true;
-      const wristDirection = !wristsTogether && ([-1, 1] as const).find(sign =>
-        wristShifts.every((shift, i) => shift * sign >= range * 0.24
-          && velocities[i].x * sign >= referenceSpeed * 0.28));
-      if (wristDodgeArmed && wristDirection) {
-        wristDodgeArmed = false;
-        dodgeArmed = false;
-        armed = [false, false];
-        return { guard, action: { type: 'dodge', side: wristDirection < 0 ? 'left' : 'right', tMs } };
+      let hit: Side | null = null;
+      let strongest = -Infinity;
+      for (const side of sides) {
+        const arm = arms[side], state = states[side];
+        if (!arm || !state) continue;
+        const otherSide = side === 'left' ? 'right' : 'left';
+        const other = arms[otherSide], otherHome = states[otherSide]?.home;
+        const planar = offset(arm.wrist, state.home.wrist);
+        const path = magnitude(planar);
+        const otherPath = other && otherHome ? offset(other.wrist, otherHome.wrist) : null;
+        const sharedTravel = frame.stepping && otherPath && path ? Math.max(0, dot(planar, otherPath) / path) : 0;
+        const speed = magnitude(arm.velocity);
+        const sharedSpeed = frame.stepping && other && speed ? Math.max(0, dot(arm.velocity, other.velocity) / speed) : 0;
+        const reach = change(arm.reach, state.home.reach);
+        const depthSpeed = change(arm.reach, state.previous.reach) / dt;
+        const interframeSpeed = distance(arm.wrist, state.previous.wrist) / dt;
+        const travel = Math.hypot(Math.max(0, path - sharedTravel), reach * .88);
+        const strikeSpeed = Math.hypot(Math.max(0, speed - sharedSpeed), depthSpeed * .90);
+        const extension = change(arm.extension, state.home.extension);
+        const elbowTravel = arm.elbow && state.home.elbow ? distance(arm.elbow.position, state.home.elbow.position) : 0;
+        const assisted = travel >= range * .17 && elbowTravel >= range * .17
+          && magnitude(arm.elbow?.velocity ?? { x: 0, y: 0 }) >= referenceSpeed * .18;
+        const compact = travel >= range * .11 && extension >= .10 && strikeSpeed >= referenceSpeed * .28;
+        state.previous = arm;
+        if (path <= range * .13 && Math.abs(reach) <= range * .12 && extension <= .055) state.spent = false;
+        if (Math.max(speed, interframeSpeed, Math.abs(depthSpeed)) < referenceSpeed * .18) {
+          state.stillSince ??= tMs;
+          if (tMs - state.stillSince >= 155) { state.home = arm; state.spent = false; }
+        } else state.stillSince = null;
+        const moving = travel >= range * .18 && strikeSpeed >= referenceSpeed * .38;
+        if (blocked || state.spent || tMs - state.since < readyMs || !(moving || assisted || compact)) continue;
+        const power = strikeSpeed + travel;
+        if (power > strongest) { hit = side; strongest = power; }
       }
-
-      const candidates = sides.flatMap((side, i) => {
-        if (wristsTogether) {
-          armed[i] = false;
-          return [];
-        }
-        const reach = frame.forwardReach?.[side];
-        const older = olderReach?.[side];
-        const extension = frame.armExtension?.[side];
-        const oldExtension = olderExtension?.[side];
-        const elbow = elbowHeight(side);
-        if (elbow !== undefined && offsets[i] <= range * 0.16) elbowOrigin[side] ??= elbow;
-        const originHeight = elbowOrigin[side];
-        const elbowRise = elbow !== undefined && originHeight !== undefined ? elbow - originHeight : 0;
-        if (forwardOrigin && reach !== undefined && offsets[i] <= range * 0.16) {
-          forwardOrigin[side] ??= reach;
-        }
-        if (armOrigin && extension !== undefined && offsets[i] <= range * 0.16) armOrigin[side] ??= extension;
-        const origin = forwardOrigin?.[side];
-        const neutralExtension = armOrigin?.[side];
-        const straightening = extension !== undefined && neutralExtension !== undefined ? extension - neutralExtension : 0;
-        const travel = reach !== undefined && origin !== undefined ? reach - origin : undefined;
-        const speed = reach !== undefined && older !== undefined && dt > 0 && dt <= 0.15 ? (reach - older) / dt : 0;
-        if (offsets[i] <= range * 0.16 && (!forwardHeld[i] || (travel ?? 0) <= range * 0.13)
-          && (!armHeld[i] || straightening <= 0.05) && (!raiseHeld[i] || elbowRise <= range * 0.09)) {
-          armed[i] = true;
-          forwardHeld[i] = false;
-          armHeld[i] = false;
-          raiseHeld[i] = false;
-        }
-        const other = wrists[1 - i];
-        const wrist = wrists[i];
-        const velocity = velocities[i];
-        const closing = (wrist.x - other.x) * velocity.x + (wrist.y - other.y) * velocity.y < 0;
-        const rise = wrist.y - neutral.wrists[i].y;
-        const lateralTravel = wrist.x - neutral.wrists[i].x;
-        const mostlyVertical = Math.abs(rise) >= Math.abs(lateralTravel);
-        const directionY = Math.sign(rise);
-        // Remove vertical motion shared by both wrists during a step, while keeping the stronger arm motion.
-        const sharedSpeed = frame.stepping ? Math.max(0, velocities[1 - i].y * directionY) : 0;
-        const verticalSpeed = velocity.y * directionY - sharedSpeed;
-        const vertical = mostlyVertical
-          && Math.abs(rise) >= range * (frame.stepping ? 0.25 : 0.30)
-          && verticalSpeed >= referenceSpeed * (frame.stepping ? 0.48 : 0.55);
-        const elbowSpeed = joints[`${side}Elbow`]?.velocity.y ?? 0;
-        const raise = rise >= range * 0.19 && elbowRise >= range * 0.19 && elbowSpeed >= referenceSpeed * 0.18
-          && (!frame.stepping || rise - Math.max(0, other.y - neutral.wrists[1 - i].y) >= range * 0.10);
-        const directionX = Math.sign(lateralTravel);
-        const lateralSpeed = velocity.x * directionX - Math.max(0, velocities[1 - i].x * directionX);
-        const sideways = !mostlyVertical && (!closing || wristGap >= shoulderWidth * 0.55)
-          && Math.abs(lateralTravel) >= range * 0.28
-          && lateralSpeed >= referenceSpeed * 0.5;
-        const cross = !mostlyVertical && directionX * neutral.wrists[i].x < 0
-          && Math.abs(lateralTravel) >= range * 0.33 && lateralSpeed >= referenceSpeed * 0.52
-          && Math.hypot(velocities[1 - i].x, velocities[1 - i].y) < referenceSpeed * 0.35;
-        const forward = (travel ?? 0) >= range * (frame.stepping ? 0.23 : 0.26)
-          && speed >= referenceSpeed * 0.45;
-        const armSpeed = extension !== undefined && oldExtension !== undefined && dt > 0 && dt <= 0.15
-          ? (extension - oldExtension) / dt : 0;
-        const wristSpeed = Math.max(verticalSpeed, lateralSpeed, speed);
-        const arm = (extension ?? 0) >= 0.85 && straightening >= 0.10 && armSpeed >= 0.45
-          && wristSpeed >= referenceSpeed * 0.28
-          && ((!closing && offsets[i] >= range * 0.12) || (travel ?? 0) >= range * 0.10);
-        if (!armed[i] || (!vertical && !sideways && !cross && !forward && !arm && !raise)) return [];
-        armed[i] = false;
-        forwardHeld[i] = forward;
-        armHeld[i] = arm;
-        raiseHeld[i] = raise;
-        return [{ side, speed: Math.max(vertical ? verticalSpeed : 0, sideways || cross ? lateralSpeed : 0, forward ? speed : 0, arm ? wristSpeed : 0, raise ? elbowSpeed : 0) }];
-      });
-      const side = candidates.sort((a, b) => b.speed - a.speed)[0]?.side;
-      if (dodgeArmed && direction && leanCount >= 2 && !(frame.stepping && side)) {
-        dodgeArmed = false;
-        return { guard, action: { type: 'dodge', side: direction, tMs } };
+      if (!tracked || blocked) return { guard, action: null };
+      if (handDodgeAvailable && dodge) {
+        handDodgeAvailable = leanAvailable = false;
+        if (states.left) states.left.spent = true;
+        if (states.right) states.right.spent = true;
+        return { guard, action: { type: 'dodge', side: dodge < 0 ? 'left' : 'right', tMs } };
       }
-      return { guard, action: side ? { type: 'punch', side, tMs } : null };
+      if (leanAvailable && lean && leanFrames >= 2 && !(frame.stepping && hit)) {
+        leanAvailable = false;
+        if (hit) states[hit]!.spent = true;
+        return { guard, action: { type: 'dodge', side: lean, tMs } };
+      }
+      if (hit) states[hit]!.spent = true;
+      return { guard, action: hit ? { type: 'punch', side: hit, tMs } : null };
     },
   };
 }
