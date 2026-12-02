@@ -20,6 +20,7 @@ export type Cue =
   | 'swish'
   | 'cheer'
   | 'rim'
+  | 'lose'
 
 let ctx: AudioContext | null = null
 let muted = false
@@ -326,6 +327,15 @@ export function playCue(cue: Cue) {
       break
     case 'rim':
       rimClang(t)
+      break
+    case 'lose':
+      // Sad little sigh + soft villager whimper.
+      tone(392, 0.18, t, 'triangle', 0.05)
+      tone(330, 0.22, t + 0.12, 'sine', 0.045)
+      tone(262, 0.28, t + 0.28, 'triangle', 0.04)
+      villagerHrm(t + 0.2, 0.55)
+      villagerHuh(t + 0.42)
+      noiseBurst(t + 0.1, 0.35, { freq: 500, q: 1.2, gain: 0.03, type: 'lowpass' })
       break
   }
 }

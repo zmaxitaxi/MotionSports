@@ -489,6 +489,46 @@ body {
   font-size: 1.05rem;
 }
 
+.lose-cry {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  background: #5f7f9c;
+}
+
+.lose-cry-stage {
+  min-height: 55dvh;
+}
+
+.lose-cry-stage canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.lose-cry-copy {
+  padding: 1.2rem 1.4rem 1.6rem;
+  background: rgba(255, 253, 247, 0.96);
+  border-top: 4px solid #fff;
+  text-align: center;
+  color: var(--wii-ink);
+}
+
+.lose-cry-copy h2 {
+  margin: 0.15rem 0 0.35rem;
+  font-family: Fredoka, sans-serif;
+  font-size: clamp(2.4rem, 8vw, 3.6rem);
+  color: #1d4ed8;
+}
+
+.lose-cry-copy p {
+  margin: 0.25rem auto 0.9rem;
+  max-width: 28rem;
+  font-weight: 750;
+}
+
 .claim-overlay {
   position: absolute;
   inset: 0;

@@ -23,8 +23,12 @@ export type BasketballSnapshot = {
   makes: number
   shotsLeft: number
   shotIndex: number
+  /** Consecutive misses — 3 strikes and you're out. */
+  strikes: number
   message: string
   over: boolean
+  won: boolean
+  lost: boolean
   lastMake: boolean | null
   rimScale: number
   followBall: boolean
@@ -54,8 +58,11 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
   let makes = 0
   let shotsLeft = totalShots
   let shotIndex = 0
+  let strikes = 0
   let message = 'Hands up — flick your wrist to shoot!'
   let over = false
+  let won = false
+  let lost = false
   let waitTimer = 0.7
   let resultTimer = 0
   let lastMake: boolean | null = null
@@ -67,6 +74,11 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
   let touchedIron = false
   let banked = false
   let rimCooldown = 0
+  const STRIKE_OUT = 3
+  const winScore =
+    mode === 'challenge'
+      ? 220 + (difficulty.id === 'expert' ? 80 : difficulty.id === 'hard' ? 40 : 0)
+      : 200
 
   // Inner clear radius for a clean drop — smaller than the visual rim.
   const rimR = 0.42 * difficulty.rimScale
@@ -100,24 +112,38 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
         : 'Set… aim center, then flick'
   }
 
-  function finish() {
+  function finish(reason: 'complete' | 'strikes' = 'complete') {
     over = true
     phase = 'over'
     followBall = false
-    message =
-      makes > 0
-        ? `Done — ${makes} make${makes === 1 ? '' : 's'} · ${score} pts`
-        : 'Done — keep practicing that flick!'
+    if (reason === 'strikes') {
+      lost = true
+      won = false
+      message = 'Three strikes — you’re out!'
+      return
+    }
+    won = score >= winScore && makes > 0
+    lost = !won
+    message = won
+      ? `Nice — ${makes} make${makes === 1 ? '' : 's'} · ${score} pts`
+      : `Not enough points (${score}/${winScore}) — better luck next time`
   }
 
   function afterShot() {
+    if (lost || strikes >= STRIKE_OUT) {
+      finish('strikes')
+      return
+    }
     if (shotsLeft <= 0) {
-      finish()
+      finish('complete')
       return
     }
     phase = 'wait'
     waitTimer = 0.55
-    message = 'Next shot…'
+    message =
+      strikes > 0
+        ? `Strike ${strikes}/${STRIKE_OUT} — next shot…`
+        : 'Next shot…'
     holdBall()
   }
 
@@ -265,6 +291,7 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
     shotIndex += 1
     if (make) {
       makes += 1
+      strikes = 0
       const bonus =
         kind === 'swish' ? 20 : kind === 'bank' ? 10 : kind === 'bounce' ? 5 : 0
       const base = mode === 'challenge' ? 100 + shotIndex * 15 : 100
@@ -276,21 +303,26 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
             ? 'Bank shot!'
             : 'Rim and in!'
     } else {
+      strikes += 1
       if (!touchedIron && !banked && ball.z < RIM_Z - 0.4) {
-        message = 'Airball!'
+        message = `Airball! Strike ${strikes}/${STRIKE_OUT}`
       } else if (bounces >= 2) {
-        message = 'Rolled out…'
+        message = `Rolled out… Strike ${strikes}/${STRIKE_OUT}`
       } else if (banked) {
-        message = 'Off the glass…'
+        message = `Off the glass… Strike ${strikes}/${STRIKE_OUT}`
       } else {
-        message = 'Off the iron…'
+        message = `Off the iron… Strike ${strikes}/${STRIKE_OUT}`
       }
       if (mode === 'challenge') {
         score = Math.max(0, score - 10)
       }
+      if (strikes >= STRIKE_OUT) {
+        lost = true
+        message = 'Strike three — you’re out!'
+      }
     }
     phase = 'result'
-    resultTimer = make ? 1.35 : 1.1
+    resultTimer = make ? 1.35 : strikes >= STRIKE_OUT ? 1.5 : 1.1
   }
 
   function step() {
@@ -357,8 +389,11 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
     makes = 0
     shotsLeft = totalShots
     shotIndex = 0
+    strikes = 0
     message = 'Hands up — flick your wrist to shoot!'
     over = false
+    won = false
+    lost = false
     waitTimer = 0.7
     resultTimer = 0
     lastMake = null
@@ -383,8 +418,11 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
       makes,
       shotsLeft,
       shotIndex,
+      strikes,
       message,
       over,
+      won,
+      lost,
       lastMake,
       rimScale: difficulty.rimScale,
       followBall,

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
 import type { MultiPoseResult } from '../../motion/poseTracker'
 import { playCue, unlockAudio } from '../../shared/audio'
+import { loadCharacter } from '../../shared/characters'
+import { LoseCryOverlay } from '../../shared/CryCloseup'
 import {
   getDifficulty,
   type DifficultyId,
@@ -34,6 +36,7 @@ function wristToPaddle(frame: MotionFrame): { x: number; y: number } | null {
 
 export function PingPongApp({ onBack, difficulty = 'normal' }: Props) {
   const profile = getDifficulty(difficulty)
+  const athlete = loadCharacter()
   const [playStyle, setPlayStyle] = useState<PlayStyle>('solo')
   const match = useRef(createPingPongMatch({ aiSpeed: profile.aiSpeed }))
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
@@ -140,7 +143,7 @@ export function PingPongApp({ onBack, difficulty = 'normal' }: Props) {
       setSnap(next)
       if (next.over) {
         setPhase('finish')
-        playCue(next.winner === 'player' ? 'win' : 'finish')
+        playCue(next.winner === 'player' ? 'win' : 'lose')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -284,11 +287,10 @@ export function PingPongApp({ onBack, difficulty = 'normal' }: Props) {
                 </>
               )}
               {phase === 'play' && <p>Keep the rally alive across the net.</p>}
-              {phase === 'finish' && (
+              {phase === 'finish' && snap.winner === 'player' && (
                 <>
                   <p>
-                    {snap.winner === 'player' ? 'P1 wins!' : 'P2 wins!'} Final{' '}
-                    {snap.score.player}-{snap.score.rival}.
+                    P1 wins! Final {snap.score.player}-{snap.score.rival}.
                   </p>
                   <button
                     type="button"
@@ -303,6 +305,15 @@ export function PingPongApp({ onBack, difficulty = 'normal' }: Props) {
           </div>
         </div>
       </div>
+      {phase === 'finish' && snap.winner === 'rival' && (
+        <LoseCryOverlay
+          character={athlete}
+          title="You lose…"
+          detail={`Final ${snap.score.player}-${snap.score.rival}. Tear time.`}
+          onAgain={() => void start()}
+          onBack={onBack}
+        />
+      )}
     </div>
   )
 }

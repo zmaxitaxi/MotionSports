@@ -3,6 +3,7 @@ import type { MotionFrame } from '../../motion/types'
 import { playCue, unlockAudio } from '../../shared/audio'
 import type { MiiCharacter } from '../../shared/characters'
 import { loadCharacter } from '../../shared/characters'
+import { LoseCryOverlay } from '../../shared/CryCloseup'
 import { RoleBanner } from '../../shared/RoleBanner'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
@@ -119,7 +120,7 @@ export function BowlingApp({ onBack, character, onFinished }: Props) {
           recorded.current = true
           onFinished?.(next.score)
         }
-        playCue(next.score >= 30 ? 'win' : 'finish')
+        playCue(next.score >= 25 ? 'win' : 'lose')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -140,6 +141,23 @@ export function BowlingApp({ onBack, character, onFinished }: Props) {
     playCue('go')
   }
 
+  const target = 25
+  if (phase === 'finish' && snap.score < target) {
+    return (
+      <LoseCryOverlay
+        character={athlete}
+        title="You lose…"
+        detail={`Needed ${target} pins worth of points — got ${snap.score}. Sob.`}
+        onAgain={() => {
+          match.current.reset()
+          setSnap(match.current.snapshot())
+          setPhase('ready')
+        }}
+        onBack={onBack}
+      />
+    )
+  }
+
   return (
     <div className="wii-shell">
       <div className="wii-stage">
@@ -150,7 +168,7 @@ export function BowlingApp({ onBack, character, onFinished }: Props) {
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
             <h1>Bowling</h1>
-            <p className="wii-tagline">Aim · swing back · roll</p>
+            <p className="wii-tagline">Aim · swing · beat {target} pts</p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
                 ← Sports Plaza

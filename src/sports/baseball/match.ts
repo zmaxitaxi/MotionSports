@@ -35,6 +35,9 @@ export type BaseballSnapshot = {
   contacted: boolean
   mode: SportPlayMode
   pitchSpeedLabel: string
+  won: boolean
+  lost: boolean
+  targetScore: number
 }
 
 export type BaseballOptions = {
@@ -78,6 +81,18 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
   let flightAge = 0
   let hrCounted = false
   let pitchDuration = profile.pitchDuration
+  let won = false
+  let lost = false
+  const targetScore =
+    mode === 'challenge'
+      ? profile.id === 'expert'
+        ? 420
+        : profile.id === 'hard'
+          ? 360
+          : profile.id === 'easy'
+            ? 220
+            : 300
+      : 180
 
   function currentPitchDuration() {
     const ramp =
@@ -184,10 +199,13 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
     over = true
     phase = 'over'
     followBall = false
-    message =
-      homeRuns > 0
-        ? `Game over — ${homeRuns} home run${homeRuns === 1 ? '' : 's'}!`
-        : 'Game over — keep practicing your timing!'
+    won = score >= targetScore
+    lost = !won
+    message = won
+      ? homeRuns > 0
+        ? `You win — ${homeRuns} HR · ${score} pts!`
+        : `You win — ${score} pts!`
+      : `You lose — ${score}/${targetScore} pts. Timing takes practice!`
   }
 
   function afterPlay() {
@@ -417,6 +435,8 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
     flightAge = 0
     hrCounted = false
     pitchDuration = profile.pitchDuration
+    won = false
+    lost = false
   }
 
   function snapshot(): BaseballSnapshot {
@@ -441,6 +461,9 @@ export function createBaseballMatch(options: BaseballOptions = {}) {
       contacted,
       mode,
       pitchSpeedLabel: pitchSpeedLabel(),
+      won,
+      lost,
+      targetScore,
     }
   }
 

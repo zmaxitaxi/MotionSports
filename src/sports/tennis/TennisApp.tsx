@@ -8,6 +8,8 @@ import {
 } from '../../motion/playerLock'
 import type { MultiPoseResult, OverlayJoint } from '../../motion/poseTracker'
 import { playCue, unlockAudio } from '../../shared/audio'
+import { loadCharacter } from '../../shared/characters'
+import { LoseCryOverlay } from '../../shared/CryCloseup'
 import {
   getDifficulty,
   type DifficultyId,
@@ -48,6 +50,7 @@ function poseToCourtX(frame: MotionFrame): number | null {
 
 export function TennisApp({ onBack, difficulty = 'normal' }: Props) {
   const profile = getDifficulty(difficulty)
+  const athlete = loadCharacter()
   const [playStyle, setPlayStyle] = useState<PlayStyle>('solo')
   const match = useRef(
     createTennisMatch({
@@ -266,7 +269,7 @@ export function TennisApp({ onBack, difficulty = 'normal' }: Props) {
       setSnap(next)
       if (next.over) {
         setPhase('finish')
-        playCue(next.winner === 'player' ? 'win' : 'finish')
+        playCue(next.winner === 'player' ? 'win' : 'lose')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -504,7 +507,7 @@ export function TennisApp({ onBack, difficulty = 'normal' }: Props) {
                 {phase === 'countdown' && <p>Identities locked — play!</p>}
                 {phase === 'play' && <p>{snap.message}</p>}
 
-                {phase === 'finish' && (
+                {phase === 'finish' && snap.winner === 'player' && (
                   <>
                     <p>
                       {snap.message} {snap.score.player}-{snap.score.rival}
@@ -526,6 +529,18 @@ export function TennisApp({ onBack, difficulty = 'normal' }: Props) {
           )}
         </div>
       </div>
+      {phase === 'finish' && snap.winner === 'rival' && (
+        <LoseCryOverlay
+          character={athlete}
+          title="You lose…"
+          detail={`Final ${snap.score.player}-${snap.score.rival}. Your Mii needs a tissue.`}
+          onAgain={() => {
+            setPhase('ready')
+            locker.current.clear()
+          }}
+          onBack={onBack}
+        />
+      )}
     </div>
   )
 }

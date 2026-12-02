@@ -3,6 +3,7 @@ import type { MotionFrame } from '../../motion/types'
 import { playCue, unlockAudio } from '../../shared/audio'
 import type { MiiCharacter } from '../../shared/characters'
 import { loadCharacter } from '../../shared/characters'
+import { LoseCryOverlay } from '../../shared/CryCloseup'
 import type { DifficultyId, SportPlayMode } from '../../shared/difficulty'
 import { RoleBanner } from '../../shared/RoleBanner'
 import { bestScore, recordScore } from '../../shared/scores'
@@ -202,11 +203,15 @@ export function BasketballApp({
             mode,
             difficulty,
             score: next.score,
-            detail: `${next.makes} makes`,
+            detail: next.lost
+              ? next.strikes >= 3
+                ? 'strikeout'
+                : 'short'
+              : `${next.makes} makes`,
           })
           onFinished?.(next.score)
         }
-        playCue(next.makes > 0 ? 'finish' : 'villager')
+        playCue(next.lost ? 'lose' : next.won ? 'cheer' : 'finish')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -229,6 +234,26 @@ export function BasketballApp({
     playCue('go')
   }
 
+  if (phase === 'finish' && snap.lost) {
+    return (
+      <LoseCryOverlay
+        character={athlete}
+        title="You lose…"
+        detail={
+          snap.strikes >= 3
+            ? 'Three strikes — your Mii needs a moment…'
+            : `${snap.message} Your Mii is crushed.`
+        }
+        onAgain={() => {
+          match.current = createBasketballMatch({ difficulty, mode })
+          setSnap(match.current.snapshot())
+          setPhase('ready')
+        }}
+        onBack={onBack}
+      />
+    )
+  }
+
   return (
     <div className="wii-shell">
       <div className="wii-stage">
@@ -240,7 +265,9 @@ export function BasketballApp({
             <p className="wii-kicker">Motion Sports</p>
             <h1>Basketball</h1>
             <p className="wii-tagline">
-              {mode === 'challenge' ? 'Score attack · tougher rim' : 'Pure shooting · wrist flick'}
+              {mode === 'challenge'
+                ? 'Score attack · 3 strikes and you’re out'
+                : 'Wrist flick · 3 strikes and you’re out'}
             </p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
@@ -251,7 +278,7 @@ export function BasketballApp({
 
           <RoleBanner
             title="THE SHOOTER"
-            detail="Raise hands to set, then flick your wrist down — Space works too"
+            detail="Raise hands to set, then flick — miss 3 in a row and you’re out"
             tone="bat"
           />
 
@@ -266,8 +293,10 @@ export function BasketballApp({
                 <strong>{snap.makes}</strong>
               </div>
               <div className="wii-bubble">
-                <span>Shots</span>
-                <strong>{snap.shotsLeft}</strong>
+                <span>Strikes</span>
+                <strong>
+                  {snap.strikes}/3
+                </strong>
               </div>
               <div className="wii-bubble">
                 <span>Best</span>
@@ -294,7 +323,8 @@ export function BasketballApp({
                     Pure shooting. Get into a set (hands up), then{' '}
                     <strong>flick your wrist down</strong> to release. Lean to
                     aim — off-center shots can rim out, bank, or bounce in.
-                    Harder difficulty = smaller rim.
+                    <strong> Three misses in a row</strong> and you lose (cry
+                    cam). Harder difficulty = smaller rim.
                   </p>
                   <div className="wii-actions">
                     <button

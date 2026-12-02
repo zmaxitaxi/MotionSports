@@ -3,6 +3,7 @@ import type { MotionFrame } from '../../motion/types'
 import { playCue, unlockAudio } from '../../shared/audio'
 import type { MiiCharacter } from '../../shared/characters'
 import { loadCharacter } from '../../shared/characters'
+import { LoseCryOverlay } from '../../shared/CryCloseup'
 import type { DifficultyId, SportPlayMode } from '../../shared/difficulty'
 import { RoleBanner } from '../../shared/RoleBanner'
 import { bestScore, recordScore } from '../../shared/scores'
@@ -241,7 +242,7 @@ export function BaseballApp({
           })
           onFinished?.(next.score)
         }
-        playCue(next.homeRuns > 0 ? 'win' : 'finish')
+        playCue(next.lost ? 'lose' : next.won ? 'win' : 'finish')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -273,6 +274,22 @@ export function BaseballApp({
           : snap.phase === 'wait'
             ? 'Wait for the pitch — don’t swing at release'
             : snap.message
+
+  if (phase === 'finish' && snap.lost) {
+    return (
+      <LoseCryOverlay
+        character={athlete}
+        title="You lose…"
+        detail={`Needed ${snap.targetScore} pts — finished with ${snap.score}. Your batter is inconsolable.`}
+        onAgain={() => {
+          match.current = createBaseballMatch({ difficulty, mode })
+          setSnap(match.current.snapshot())
+          setPhase('ready')
+        }}
+        onBack={onBack}
+      />
+    )
+  }
 
   return (
     <div className="wii-shell">
@@ -326,9 +343,11 @@ export function BaseballApp({
                 <strong>{snap.pitchesLeft}</strong>
               </div>
               <div className="wii-bubble">
-                <span>{mode === 'challenge' ? 'Heat' : 'Best'}</span>
+                <span>{mode === 'challenge' ? 'Heat' : 'Goal'}</span>
                 <strong>
-                  {mode === 'challenge' ? snap.pitchSpeedLabel : Math.max(high, snap.score)}
+                  {mode === 'challenge'
+                    ? snap.pitchSpeedLabel
+                    : `${snap.targetScore}`}
                 </strong>
               </div>
             </div>

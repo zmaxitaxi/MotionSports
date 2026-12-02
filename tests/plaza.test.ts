@@ -45,6 +45,28 @@ describe('basketball shooting', () => {
     expect(['result', 'wait', 'set', 'over']).toContain(snap.phase)
   })
 
+  it('strikeouts after three consecutive misses', () => {
+    const match = createBasketballMatch({
+      difficulty: 'expert',
+      mode: 'classic',
+    })
+    for (let n = 0; n < 3; n += 1) {
+      for (let i = 0; i < 120 && match.snapshot().phase !== 'set'; i += 1) {
+        match.step()
+      }
+      if (match.snapshot().over) break
+      match.setAim(1)
+      match.shoot(0.55)
+      for (let i = 0; i < 60 * 8; i += 1) {
+        match.step()
+        if (match.snapshot().phase === 'result' || match.snapshot().over) break
+      }
+      for (let i = 0; i < 90; i += 1) match.step()
+    }
+    expect(match.snapshot().strikes).toBeGreaterThanOrEqual(3)
+    expect(match.snapshot().lost || match.snapshot().over).toBe(true)
+  })
+
   it('off-center aim is more likely to miss cleanly', () => {
     let misses = 0
     for (let n = 0; n < 12; n += 1) {
