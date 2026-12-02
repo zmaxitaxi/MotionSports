@@ -17,7 +17,7 @@ const SPORTS: Array<{
   {
     id: 'sprint',
     title: 'Sprint',
-    blurb: '200 m · solo, same webcam 2P, online',
+    blurb: '200 m · full-body run (arms + legs)',
     accent: '#4ea1ff',
   },
   {
@@ -35,7 +35,7 @@ const SPORTS: Array<{
   {
     id: 'soccer',
     title: 'Soccer',
-    blurb: 'Penalties — kick with legs, dive with torso',
+    blurb: 'Penalties — kick with legs, catch with hands',
     accent: '#ffd84d',
   },
 ]

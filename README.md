@@ -8,7 +8,7 @@ Wii Sports–style webcam games in the browser.
 
 | Sport | Controls |
 | --- | --- |
-| **Sprint** | Arm pumps · 200 m · Solo / same-webcam 2P / Online |
+| **Sprint** | Full-body run in place (arms + legs) · 200 m · Solo / same-webcam 2P / Online |
 | **Table Tennis** | 3D paddle aim · Solo or same-webcam face-off |
 | **Tennis** | Wii-style court · split-screen 2P with Kinect-style hand-raise claim |
 | **Soccer** | Penalty shootout · aim/kick with legs · dive & catch with hands |

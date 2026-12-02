@@ -21,6 +21,10 @@ const BONES: Array<[OverlayJoint['name'], OverlayJoint['name']]> = [
   ['leftShoulder', 'leftHip'],
   ['rightShoulder', 'rightHip'],
   ['leftHip', 'rightHip'],
+  ['leftHip', 'leftKnee'],
+  ['leftKnee', 'leftAnkle'],
+  ['rightHip', 'rightKnee'],
+  ['rightKnee', 'rightAnkle'],
 ]
 
 const PLAYER_COLOR = ['rgba(78, 161, 255, 0.95)', 'rgba(255, 138, 61, 0.95)']
@@ -147,18 +151,33 @@ export function WebcamPreview({
         }
         for (const joint of list) {
           if (joint.confidence < 0.25) continue
-          const isWrist =
-            joint.name === 'leftWrist' || joint.name === 'rightWrist'
+          const isDriveJoint =
+            joint.name === 'leftWrist' ||
+            joint.name === 'rightWrist' ||
+            joint.name === 'leftAnkle' ||
+            joint.name === 'rightAnkle' ||
+            joint.name === 'leftKnee' ||
+            joint.name === 'rightKnee'
           const active =
             player === 0 &&
-            ((joint.name === 'leftWrist' && strideRef.current === 'left') ||
-              (joint.name === 'rightWrist' && strideRef.current === 'right'))
-          ctx.fillStyle = active ? '#ffd84d' : isWrist ? '#7ed957' : '#ffffff'
+            (((joint.name === 'leftWrist' ||
+              joint.name === 'leftAnkle' ||
+              joint.name === 'leftKnee') &&
+              strideRef.current === 'left') ||
+              ((joint.name === 'rightWrist' ||
+                joint.name === 'rightAnkle' ||
+                joint.name === 'rightKnee') &&
+                strideRef.current === 'right'))
+          ctx.fillStyle = active
+            ? '#ffd84d'
+            : isDriveJoint
+              ? '#7ed957'
+              : '#ffffff'
           ctx.beginPath()
           ctx.arc(
             joint.x * width,
             joint.y * height,
-            isWrist ? 10 : 6,
+            isDriveJoint ? 9 : 6,
             0,
             Math.PI * 2,
           )

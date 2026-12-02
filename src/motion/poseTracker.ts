@@ -129,7 +129,7 @@ export async function createPoseTracker(
   ) {
     const joints: MotionFrame['joints'] = {}
     const nextOverlay: OverlayJoint[] = []
-    let visibleWrists = 0
+    let visibleLimbs = 0
     const prev = prevBySlot[slot]!
 
     for (const key of Object.keys(IDX) as JointKey[]) {
@@ -148,10 +148,15 @@ export async function createPoseTracker(
       if (point.confidence < 0.25) continue
 
       if (
-        (key === 'leftWrist' || key === 'rightWrist') &&
+        (key === 'leftWrist' ||
+          key === 'rightWrist' ||
+          key === 'leftAnkle' ||
+          key === 'rightAnkle' ||
+          key === 'leftKnee' ||
+          key === 'rightKnee') &&
         point.confidence >= 0.35
       ) {
-        visibleWrists += 1
+        visibleLimbs += 1
       }
 
       const previous = prev[joint]
@@ -171,7 +176,7 @@ export async function createPoseTracker(
       }
     }
 
-    return { joints, visibleWrists, overlay: nextOverlay }
+    return { joints, visibleLimbs, overlay: nextOverlay }
   }
 
   function updateMulti(
@@ -207,19 +212,19 @@ export async function createPoseTracker(
 
     ranked.forEach((entry, slotIndex) => {
       const slot = (slotIndex === 0 ? 0 : 1) as 0 | 1
-      const { joints, visibleWrists, overlay: poseOverlay } = readJoints(
+      const { joints, visibleLimbs, overlay: poseOverlay } = readJoints(
         entry.landmarks,
         tMs,
         slot,
       )
       allOverlay.push(...poseOverlay)
       const tracking =
-        visibleWrists >= 1
+        visibleLimbs >= 1
           ? readyFrames >= 1
             ? 'ready'
             : 'acquiring'
           : 'acquiring'
-      if (visibleWrists >= 1) anyReady = true
+      if (visibleLimbs >= 1) anyReady = true
       players.push({
         centerX: entry.centerX,
         overlay: poseOverlay,

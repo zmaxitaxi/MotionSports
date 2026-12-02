@@ -99,7 +99,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
   const [countdown, setCountdown] = useState(3)
   const [snapshot, setSnapshot] = useState<SprintSnapshot>(emptySprintSnapshot())
   const [hint, setHint] = useState(
-    'Pump your arms in front of the webcam — or use A / D.',
+    'Run in place — arms and legs both count — or use A / D.',
   )
   const [inputMode, setInputMode] = useState<InputMode>('camera')
   const [tracking, setTracking] = useState<TrackingState>('off')
@@ -149,7 +149,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     rebuildRace(style)
     playCue('click')
     if (style === 'solo') {
-      setHint('Solo dash — pump hard against two CPU runners.')
+      setHint('Solo dash — full-body run in place against two CPU runners.')
     } else if (style === 'local2') {
       setHint('Same webcam: stand left (P1) and right (P2) — or A/D vs J/L.')
     } else {
@@ -289,8 +289,8 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
         } else if (playStyle === 'online') {
           setHint(
             onlineRoleRef.current === 'guest'
-              ? 'You are P2 — pump A/D or webcam!'
-              : 'You are P1 — pump A/D or webcam!',
+              ? 'You are P2 — run in place or A/D!'
+              : 'You are P1 — run in place or A/D!',
           )
         } else {
           setHint(
@@ -513,8 +513,8 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       setTracking('acquiring')
       setHint(
         width
-          ? 'Calibrated — center your torso, then pump both arms.'
-          : 'Camera on — hold still in the guide, then pump both arms.',
+          ? 'Calibrated — step back so we see legs, then run in place.'
+          : 'Camera on — stand so arms and legs are visible, then run in place.',
       )
     } catch (error) {
       const message =
@@ -544,7 +544,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     setHint(
       playStyle === 'local2'
         ? 'Keyboard fallback: P1 A/D · P2 J/L (or share the webcam).'
-        : 'Keyboard mode — alternate A and D like running arms.',
+        : 'Keyboard mode — alternate A and D like left/right strides.',
     )
   }
 
@@ -587,7 +587,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       playStyle === 'local2'
         ? 'Same webcam rematch — stand left (P1) and right (P2).'
         : inputMode === 'camera'
-          ? 'Center yourself, then pump left and right arms.'
+          ? 'Step back so legs show, then run in place (arms + legs).'
           : 'Alternate A and D. Keep a steady cadence.',
     )
   }
@@ -697,7 +697,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
               tip={
                 playStyle === 'local2'
                   ? 'P1 left · P2 right'
-                  : 'Pump both arms'
+                  : 'Run in place'
               }
             />
 

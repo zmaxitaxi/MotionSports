@@ -4,6 +4,7 @@ import { createSprintRace } from '../src/sports/sprint/race'
 import {
   DEMO_CALIBRATION,
   frameAt,
+  legStrideCycle,
   runFrames,
   strideCycle,
 } from './fixtures'
@@ -112,6 +113,19 @@ describe('createStrideRecognizer', () => {
       side: 'left',
     })
     expect(recognizer.keyStride('right', 200, true)).toBeNull()
+  })
+
+  it('accepts strides from leg lifts with no wrists', () => {
+    const recognizer = createStrideRecognizer(DEMO_CALIBRATION)
+    const left = legStrideCycle(0, 'left')
+    const right = legStrideCycle(500, 'right')
+    const hits = [
+      ...runFrames(recognizer.update, left),
+      ...runFrames(recognizer.update, right),
+    ].filter(Boolean)
+    expect(hits).toHaveLength(2)
+    expect(hits[0]).toMatchObject({ side: 'left' })
+    expect(hits[1]).toMatchObject({ side: 'right' })
   })
 })
 
