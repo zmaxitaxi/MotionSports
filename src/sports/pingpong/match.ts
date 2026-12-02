@@ -19,7 +19,13 @@ export type PingPongSnapshot = {
   rivalY: number
 }
 
-export function createPingPongMatch() {
+export type PingPongOptions = {
+  /** Same-webcam / local 2P — rival paddle is human-driven. */
+  humanRival?: boolean
+}
+
+export function createPingPongMatch(options: PingPongOptions = {}) {
+  const humanRival = Boolean(options.humanRival)
   let player = { x: 0, y: 0.18 }
   let rival = { x: 0, y: 0.18 }
   let ball = { x: 0, y: TABLE_Y + 0.2, z: -0.6, vx: 0, vy: 0, vz: 0 }
@@ -65,6 +71,11 @@ export function createPingPongMatch() {
     setPlayerY(ny)
   }
 
+  function setRivalPaddle(nx: number, ny: number) {
+    rival.x = clamp(nx, -1, 1) * (TABLE_HALF_W - 0.12)
+    rival.y = 0.1 + ((clamp(ny, -1, 1) + 1) / 2) * 0.35
+  }
+
   function point(to: 'player' | 'rival') {
     score[to] += 1
     rallying = false
@@ -78,12 +89,16 @@ export function createPingPongMatch() {
 
   function step() {
     if (over) return
-    // AI tracks ball.
-    rival.x +=
-      Math.sign(ball.x - rival.x) *
-      Math.min(1.8 * DT, Math.abs(ball.x - rival.x))
-    rival.y +=
-      Math.sign(0.18 + Math.max(0, ball.y - TABLE_Y) * 0.2 - rival.y) * 1.2 * DT
+    if (!humanRival) {
+      // AI tracks ball.
+      rival.x +=
+        Math.sign(ball.x - rival.x) *
+        Math.min(1.8 * DT, Math.abs(ball.x - rival.x))
+      rival.y +=
+        Math.sign(0.18 + Math.max(0, ball.y - TABLE_Y) * 0.2 - rival.y) *
+        1.2 *
+        DT
+    }
 
     if (!rallying) {
       serveTimer -= DT
@@ -187,7 +202,16 @@ export function createPingPongMatch() {
     }
   }
 
-  return { setPlayerX, setPlayerY, setPaddle, step, reset, snapshot }
+  return {
+    setPlayerX,
+    setPlayerY,
+    setPaddle,
+    setRivalPaddle,
+    step,
+    reset,
+    snapshot,
+    humanRival,
+  }
 }
 
 export type PingPongMatch = ReturnType<typeof createPingPongMatch>

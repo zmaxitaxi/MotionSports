@@ -1,6 +1,6 @@
 # Sprint
 
-Wii Sports–flavored 200 m race. Webcam arm pumps (or **A** / **D**) drive your runner.
+Wii Sports–flavored 200 m race. Full-body webcam strides from **leg lifts only** — hand pumps alone do not count (keyboard **A** / **D** still works).
 
 ## Play
 
@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-Open the app → **Use webcam** → **Ready!** → pump both arms. Keyboard always works as a fallback.
+Open the app → **Use webcam** → **Ready!** → step back so legs are visible, then run in place. Keyboard always works as a fallback.
 
 ## Files
 

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
+import { TableTennisBall } from '../../shared/balls'
 import type { PingPongSnapshot } from './match'
 
 const TABLE_Y = 0.76
@@ -132,19 +133,10 @@ function Paddle({
 
 function Ball({ snap }: { snap: PingPongSnapshot }) {
   return (
-    <group position={[snap.ball.x, snap.ball.y, snap.ball.z]}>
-      <mesh castShadow>
-        <sphereGeometry args={[0.028, 14, 14]} />
-        <meshStandardMaterial color="#ffffff" emissive="#fff7e0" emissiveIntensity={0.15} />
-      </mesh>
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, TABLE_Y + 0.031 - snap.ball.y, 0]}
-      >
-        <circleGeometry args={[0.04, 12]} />
-        <meshBasicMaterial color="#000" transparent opacity={0.25} />
-      </mesh>
-    </group>
+    <TableTennisBall
+      position={[snap.ball.x, snap.ball.y, snap.ball.z]}
+      radius={0.028}
+    />
   )
 }
 
