@@ -2,6 +2,8 @@
 
 **Your body. Your controller.**
 
+url: https://motion-sports-ebon.vercel.app/
+
 Wii Sports–style webcam games in the browser.
 
 ## Games
