@@ -124,23 +124,47 @@ Once the scaffold is available on `main`, each teammate branches or creates a wo
 
 ### Sprint teammate plan
 
-**Deliverable.** A playable 100 m race with two computer runners, seated and standing controls, position, elapsed time, speed, and a personal best. Use a fixed track camera and the shared athlete visuals.
+**Deliverable.** A playable 100 m race against two computer runners. The player can sit or stand still, start a race, see place, elapsed time and speed, finish, and play again. Keep the camera at a fixed angle over the track and reuse the shared athlete visuals.
 
-1. Build `motion.ts` against `MotionFrame` and `Calibration`. Recognize a purposeful upward wrist movement as `{ side, tMs }`. Require left/right alternation, a comfortable movement threshold relative to calibration, and roughly 120–650 ms between strides. Debounce each wrist and clear partial gestures on tracking loss. Route alternating **A/D** key presses through the same stride signal and ignore OS repeats.
-2. Build `race.ts` with a fixed 60 Hz step. Smooth cadence over recent strides, ease speed toward its cadence-based target, and decay speed when strides stop. Give opponents deterministic pace curves. Finish at 100 m, place runners by actual finish time, and freeze each completed time. Record the lowest completed player time when the event joins the arcade.
-3. Build `SprintScene.tsx` and a standalone preview. Show a short countdown, the runners, position, time, speed, and a finish result. Exercise the keyboard flow before tuning the webcam controls.
+**Workspace.** Branch from `main` as `codex/sprint`. Own `src/sports/sprint/` and `tests/sprint.test.ts`. Add a Vite development entry in `src/sports/sprint/dev/index.html` and document how to open it at `/src/sports/sprint/dev/`. Use the shared `connectCamera`, `createCalibration`, and `createMotionTracker(profile, 'archery')` for a two-wrist pose stream. Supply fixtures or keyboard input from the standalone entry to develop without a camera.
 
-**Review gate.** A seated user can finish with small movements. Same-side repeats, jitter, and a tracking interruption produce no extra strides. A repeated synthetic race at 15 and 20 Hz yields the same placement with a comparable finish time. Add Sprint as an individual event first. Consider championship placement after the two-event championship passes regression testing.
+**Motion interface.** Export `createStrideRecognizer(profile: Calibration)` from `motion.ts`. It exposes `update(frame: MotionFrame): Stride | null` and `reset(): void`. Define `Stride` as `{ side: Side; tMs: number }`. Keep the recognizer independent of React and the race.
+
+1. Track a low point and an armed flag for each wrist. Emit a candidate when a wrist rises by at least **32% of the calibrated swing range** and its upward velocity is at least **45% of the calibrated sweep speed**. After a candidate, require a fall of at least **20% of the swing range** before that wrist can produce another. If both wrists qualify in one frame, consider the faster wrist first.
+2. Accept alternating sides **120–650 ms** apart. Ignore same-side and too-fast candidates. A gap over 650 ms clears the cadence window, and the next candidate starts a new sequence. On a missing wrist, stale frame, or non-ready tracking state, clear both wrist detectors and wait for ready tracking.
+3. Map **A** to left and **D** to right on keydown. Ignore OS repeats and process key strides with the same timing and alternation rules. Reset the sequence at countdown completion, on input change, and on restart.
+
+**Race interface.** Export `createSprintRace()` from `race.ts`. It exposes `acceptStride(stride: Stride)`, `step(): void` for one 1/60-second update, and `snapshot()` with elapsed time, each runner's distance and speed, player place, and completed finish times. Countdown belongs to the UI, with the race clock starting at **Go**.
+
+- Estimate cadence from the mean of the most recent four valid stride gaps. Use 1.6 strides/s after the first valid stride so input has an immediate visible effect. Decay target speed to zero after 700 ms with no valid stride. Compute target speed as `min(10.9, 2.65 * cadence)` m/s. Limit acceleration to 4.6 m/s² and deceleration to 5.4 m/s².
+- Give rivals target speeds of 7.8 and 8.55 m/s, with reactions at 0.18 and 0.28 seconds. Use the same acceleration limit. Integrate distance once per step and interpolate crossing time within the step when a runner reaches 100 m. Clamp finished runners to the finish line. Show current position by distance while running and rank by finish time after crossing. Times within 0.01 seconds share a place.
+- While tracking recovers, let the race clock continue and let the player coast and slow down. At the player finish, freeze their elapsed time and result. Let **Play Again** reset the race and gesture history. The arcade integration will save the player's lowest completed time.
+
+**Scene and flow.** Build `SprintScene.tsx` with three parallel lanes, visible starting and finish lines, a player avatar in the middle lane, and the rivals in the outer lanes. Show a 3–2–1 countdown, then display place, elapsed seconds, and speed at the edges. Use **Ready**, **Finish**, and **Play Again** as the standalone flow.
+
+**Review and integration.** Test alternating versus same-side motion, a held high wrist, 119/120 and 650/651 ms gaps, occlusion, and both 15 and 20 Hz input. Replay one deterministic stride sequence twice and check identical finishing time and place. Verify that a seated first-time player and a keyboard player can each finish. Merge as an individual sport first. The core integrator adds the arcade card and lowest-time record, then verifies the Bowling → Archery championship before considering Sprint for the event order.
 
 ### Boxing teammate plan
 
-**Deliverable.** One short arcade round against a computer-controlled athlete, with visible health, opponent windups, and a win, loss, or draw. Use compact air gestures in place and the shared athlete visuals.
+**Deliverable.** One 30-second arcade round against a computer-controlled athlete, with health, readable opponent windups, and a win, loss, or draw. Players use compact air gestures in place. Use the shared avatars and a fixed ring camera.
 
-1. Build `motion.ts` against `MotionFrame` and `Calibration`. Map a short wrist movement from a neutral pose to one virtual punch, two steady raised wrists to guard, and a brief shoulder tilt to dodge. Scale travel and speed to the player and require a return to neutral before recognizing another action. Clear pending actions when tracking drops. Map **Space** to virtual punch, **Shift** to guard, and arrow keys to dodge through the same action contract.
-2. Build `match.ts` with a fixed-step clock, bounded health, and a seeded opponent pattern. Give each opponent action a visible windup and recovery. Resolve guard and dodge before applying score or damage. End on zero health or after 30 seconds and freeze the result.
-3. Build `BoxingScene.tsx` and a standalone preview. Use a fixed ring camera and communicate actions through poses, color and sound. Finish one opponent and one round before adding difficulty or extra rounds.
+**Workspace.** Branch from `main` as `codex/boxing`. Own `src/sports/boxing/` and `tests/boxing.test.ts`. Add a Vite development entry in `src/sports/boxing/dev/index.html` available at `/src/sports/boxing/dev/`. Use the shared `connectCamera`, calibration and two-wrist tracker. Build the keyboard-controlled match and standalone preview before tuning webcam gestures.
 
-**Review gate.** A keyboard player and a webcam player can each finish a round. Holding a gesture produces one action, tracking loss produces zero actions, and guard and dodge change the simulation's outcome. Test both timeout and zero health. Add Boxing as an individual event once the shared arcade and championship are stable.
+**Motion interface.** Export `createBoxingRecognizer(profile: Calibration)` from `motion.ts`. It exposes `update(frame: MotionFrame)` returning `{ guard: boolean; action: BoxingAction | null }` and `reset()` for each restart or handoff. Each `BoxingAction` carries a timestamp and either `{ type: 'punch'; side: Side }` or `{ type: 'dodge'; side: Side }`. Treat guard as a continuous state.
+
+1. Capture a relaxed guard reference for both wrists and the shoulder line after 300 ms of steady, ready tracking. For one virtual punch, require a wrist to leave its reference by at least **38% of the calibrated swing range** at **65% of the calibrated sweep speed**. Rearm that wrist after it returns within 16% of its reference range. If both wrists qualify, emit the faster side as the single action.
+2. Set guard when both wrists remain near their raised shoulder-relative reference positions for 120 ms. Use a tolerance of 25% of the calibrated swing range and clear guard when either wrist leaves. Detect a dodge when the shoulder line tilts at least 9° from its neutral reference for two fresh samples. Rearm within 4° of neutral. Give dodge priority over punch when both qualify.
+3. Clear guard and pending actions on a stale frame, missing required joints, or loss of tracking. Acquire a fresh neutral reference before accepting input again. Map **Space** to virtual punch, **hold Shift** to guard, and **Left/Right** to dodge. Ignore key repeats for one-shot actions.
+
+**Match interface.** Export `createBoxingMatch(seed: number)` from `match.ts`. It exposes `setGuard(value: boolean)`, `acceptAction(action: BoxingAction)`, `step(): void` at 60 Hz, and `snapshot()` with clock, both health values, animation phases, and the terminal result. Use the seed for a reproducible sequence of opponent windup sides.
+
+- Start both at 100 health at **Go**. An accepted player punch scores after 0.12 seconds and locks new actions for 0.45 seconds from launch. A virtual player hit removes 11 opponent health. A dodge lasts 0.24 seconds and locks new actions for 0.38 seconds. Guard applies while held outside a punch or dodge.
+- The rival waits 0.95 seconds, telegraphs an attack for 0.55 seconds, resolves one contact, then recovers for 0.70 seconds. At contact, an active dodge takes zero damage, guard takes 4 damage, and an unguarded hit takes 14. Resolve both sides using the state at the start of the tick so simultaneous zero health can result in a draw.
+- End on zero health or at 30 seconds. The higher remaining health wins at timeout, and equal health draws. Clamp health at zero and freeze the terminal result. Respect tracking loss immediately for new actions and guard, while a committed animation completes.
+
+**Scene and flow.** Build `BoxingScene.tsx` with one ring, a camera behind the player, both avatars in view, and health and time along the top. Use distinct poses and color cues for rival windup, guard, dodge, and virtual impact. Show the controls before a 3–2–1 countdown. Show the result and **Play Again** after the round.
+
+**Review and integration.** Test a held punch, return-to-neutral rearming, guard onset and release, dodge reset, tracking interruptions during windup, damage in all three defensive states, timeout, and simultaneous zero health. Verify a full keyboard match and a full webcam match from a fixed stance. The core integrator adds a standalone Boxing card after the shared arcade and championship pass regression checks.
 
 ### Enhancements and cut order
 
