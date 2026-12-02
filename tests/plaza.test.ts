@@ -55,10 +55,18 @@ describe('basketball shooting', () => {
       for (let i = 0; i < 90 && match.snapshot().phase !== 'set'; i += 1) {
         match.step()
       }
-      match.setAim(0.85)
-      match.shoot(1)
-      for (let i = 0; i < 60 * 8; i += 1) match.step()
-      if (match.snapshot().lastMake === false) misses += 1
+      match.setAim(0.9)
+      match.shoot(0.7)
+      let resolved: boolean | null = null
+      for (let i = 0; i < 60 * 8; i += 1) {
+        match.step()
+        const snap = match.snapshot()
+        if (snap.phase === 'result' || snap.phase === 'over') {
+          resolved = snap.lastMake
+          break
+        }
+      }
+      if (resolved === false) misses += 1
     }
     expect(misses).toBeGreaterThan(4)
   })
