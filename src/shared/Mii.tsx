@@ -79,8 +79,10 @@ export function Mii({
       }
     }
     if (mouth.current) {
-      mouth.current.rotation.z = cry ? Math.PI : 0
-      mouth.current.position.y = cry ? 1.02 : 1.05
+      // Flip the smile arc into a frown (scale.y), don’t spin Z — that still read as a grin.
+      mouth.current.scale.set(cry ? 0.95 : 1, cry ? -1 : 1, 1)
+      mouth.current.rotation.set(cry ? 0.05 : 0.25, 0, 0)
+      mouth.current.position.set(0, cry ? 1.0 : 1.05, 0.32)
     }
 
     if (handR.current) {
@@ -179,12 +181,13 @@ export function Mii({
       </mesh>
       {cry && (
         <>
-          <mesh position={[-0.14, 1.28, 0.3]} rotation={[0, 0, 0.4]}>
-            <boxGeometry args={[0.12, 0.022, 0.02]} />
+          {/* Sad brows: outer ends down (/ \) */}
+          <mesh position={[-0.14, 1.265, 0.31]} rotation={[0, 0, -0.5]}>
+            <boxGeometry args={[0.13, 0.024, 0.02]} />
             <meshStandardMaterial color="#1d2430" />
           </mesh>
-          <mesh position={[0.14, 1.28, 0.3]} rotation={[0, 0, -0.4]}>
-            <boxGeometry args={[0.12, 0.022, 0.02]} />
+          <mesh position={[0.14, 1.265, 0.31]} rotation={[0, 0, 0.5]}>
+            <boxGeometry args={[0.13, 0.024, 0.02]} />
             <meshStandardMaterial color="#1d2430" />
           </mesh>
         </>

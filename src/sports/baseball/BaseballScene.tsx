@@ -84,7 +84,8 @@ function Players({
         skin={character.skin}
         gear="bat"
         position={[-0.78, 0, -0.05]}
-        rotationY={crying ? 0.15 : 1.05}
+        // Face the catcher cam on lose so the zoom never clips the back of the head.
+        rotationY={crying ? Math.PI : 1.05}
         swing={crying ? 0 : Math.min(1, slash * 1.2)}
         movePhase={phase.current}
         scale={1.1}
@@ -167,13 +168,13 @@ function Ball({ snap }: { snap: BaseballSnapshot }) {
 function CameraRig({ snap }: { snap: BaseballSnapshot }) {
   useFrame((state) => {
     const { ball } = snap
-    // Lose cam: push in on the batter’s crying face.
+    // Lose cam: stay on the catcher side and push in on the crying face.
     if (snap.over && snap.lost) {
       const face = { x: -0.78, y: 1.22, z: -0.05 }
-      state.camera.position.x += (face.x + 0.05 - state.camera.position.x) * 0.07
-      state.camera.position.y += (face.y + 0.05 - state.camera.position.y) * 0.07
-      state.camera.position.z += (face.z + 1.15 - state.camera.position.z) * 0.07
-      state.camera.lookAt(face.x, face.y, face.z + 0.15)
+      state.camera.position.x += (face.x - state.camera.position.x) * 0.1
+      state.camera.position.y += (face.y + 0.12 - state.camera.position.y) * 0.1
+      state.camera.position.z += (face.z - 1.35 - state.camera.position.z) * 0.1
+      state.camera.lookAt(face.x, face.y - 0.08, face.z)
       return
     }
     if (snap.followBall && (snap.phase === 'flight' || snap.phase === 'celebrate')) {

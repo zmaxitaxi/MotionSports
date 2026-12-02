@@ -93,7 +93,8 @@ function Shooter({
       skin={character.skin}
       gear="none"
       position={[crying ? 0 : snap.aimX * 0.25, 0, 0.2]}
-      rotationY={0}
+      // Face the existing court cam (−Z) so the lose zoom never goes behind the head.
+      rotationY={crying ? Math.PI : 0}
       reach={lift}
       swing={snap.phase === 'flying' && !crying ? 0.6 : 0}
       scale={1.08}
@@ -106,10 +107,10 @@ function CameraRig({ snap }: { snap: BasketballSnapshot }) {
   useFrame((state) => {
     if (snap.over && snap.lost) {
       const face = { x: 0, y: 1.2, z: 0.2 }
-      state.camera.position.x += (face.x - state.camera.position.x) * 0.07
-      state.camera.position.y += (face.y + 0.08 - state.camera.position.y) * 0.07
-      state.camera.position.z += (face.z + 1.2 - state.camera.position.z) * 0.07
-      state.camera.lookAt(face.x, face.y, face.z + 0.2)
+      state.camera.position.x += (face.x - state.camera.position.x) * 0.1
+      state.camera.position.y += (face.y + 0.12 - state.camera.position.y) * 0.1
+      state.camera.position.z += (face.z - 1.35 - state.camera.position.z) * 0.1
+      state.camera.lookAt(face.x, face.y - 0.08, face.z)
       return
     }
     if (snap.followBall && snap.phase === 'flying') {
