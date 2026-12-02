@@ -40,9 +40,27 @@ describe('basketball shooting', () => {
     expect(match.snapshot().phase).toBe('set')
     expect(match.shoot(1)).toBe(true)
     expect(match.snapshot().phase).toBe('flying')
-    for (let i = 0; i < 60 * 6; i += 1) match.step()
+    for (let i = 0; i < 60 * 8; i += 1) match.step()
     const snap = match.snapshot()
     expect(['result', 'wait', 'set', 'over']).toContain(snap.phase)
+  })
+
+  it('off-center aim is more likely to miss cleanly', () => {
+    let misses = 0
+    for (let n = 0; n < 12; n += 1) {
+      const match = createBasketballMatch({
+        difficulty: 'normal',
+        mode: 'classic',
+      })
+      for (let i = 0; i < 90 && match.snapshot().phase !== 'set'; i += 1) {
+        match.step()
+      }
+      match.setAim(0.85)
+      match.shoot(1)
+      for (let i = 0; i < 60 * 8; i += 1) match.step()
+      if (match.snapshot().lastMake === false) misses += 1
+    }
+    expect(misses).toBeGreaterThan(4)
   })
 })
 

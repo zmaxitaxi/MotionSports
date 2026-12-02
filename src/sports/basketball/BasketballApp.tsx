@@ -291,7 +291,8 @@ export function BasketballApp({
                   <p>
                     Pure shooting. Get into a set (hands up), then{' '}
                     <strong>flick your wrist down</strong> to release. Lean to
-                    aim. Harder difficulty = smaller rim.
+                    aim — off-center shots can rim out, bank, or bounce in.
+                    Harder difficulty = smaller rim.
                   </p>
                   <div className="wii-actions">
                     <button

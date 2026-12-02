@@ -10,6 +10,8 @@ const CHALLENGE_SHOTS = 12
 const RIM_Z = 8.2
 const RIM_Y = 3.05
 const RIM_X = 0
+const BALL_R = 0.22
+const BOARD_Z = 8.55
 
 export type BasketballSnapshot = {
   phase: 'wait' | 'set' | 'flying' | 'result' | 'over'
@@ -26,6 +28,7 @@ export type BasketballSnapshot = {
   lastMake: boolean | null
   rimScale: number
   followBall: boolean
+  bounces: number
 }
 
 export type BasketballOptions = {
@@ -34,8 +37,8 @@ export type BasketballOptions = {
 }
 
 /**
- * Pure shooting: set hands up, flick the wrist to release.
- * Aim from lateral lean; power from flick strength.
+ * Pure shooting with real-ish iron: off-center shots rim out, bank,
+ * or sneak in on a bounce. Only a clean center drop is a swish.
  */
 export function createBasketballMatch(options: BasketballOptions = {}) {
   const difficulty = getDifficulty(options.difficulty ?? 'normal')
@@ -58,8 +61,17 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
   let lastMake: boolean | null = null
   let followBall = false
   let released = false
+  let bounces = 0
+  let flightAge = 0
+  let scored = false
+  let touchedIron = false
+  let banked = false
+  let rimCooldown = 0
 
+  // Inner clear radius for a clean drop — smaller than the visual rim.
   const rimR = 0.42 * difficulty.rimScale
+  const swishR = rimR * (0.42 + 0.12 * difficulty.shotWindow)
+  const scoreR = rimR * (0.72 + 0.08 * difficulty.shotWindow)
 
   function holdBall() {
     ball = { x: aimX * 0.35, y: 1.55, z: 0.55 }
@@ -75,11 +87,17 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
     released = false
     followBall = false
     lastMake = null
+    bounces = 0
+    flightAge = 0
+    scored = false
+    touchedIron = false
+    banked = false
+    rimCooldown = 0
     holdBall()
     message =
       mode === 'challenge'
-        ? `Shot ${shotIndex + 1} — rim gets tougher`
-        : 'Set… flick when ready'
+        ? `Shot ${shotIndex + 1} — center it or live with the bounce`
+        : 'Set… aim center, then flick'
   }
 
   function finish() {
@@ -118,53 +136,161 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
     released = true
     setPower(flickPower)
     const ramp =
-      mode === 'challenge' ? 1 + shotIndex * difficulty.challengeRamp * 0.35 : 1
-    const window = difficulty.shotWindow
-    // Ideal power ~0.92; miss if way off or aim wide.
-    const aimErr = Math.abs(aimX) * (1.15 / window)
-    const powerErr = Math.abs(power - 0.92) * (1.4 / window) * ramp
-    const lateral = aimX * 2.1 + (Math.random() * 0.12 - 0.06) * ramp
-    const up = 6.4 + power * 2.8 - powerErr * 1.8
-    const deep = 5.6 + power * 2.2 - aimErr * 0.8
+      mode === 'challenge' ? 1 + shotIndex * difficulty.challengeRamp * 0.45 : 1
+    const window = Math.max(0.55, difficulty.shotWindow)
 
-    ball = { x: aimX * 0.2, y: 1.7, z: 0.7 }
-    ballVel = { x: lateral * 0.55, y: up, z: deep }
+    // Off-center aim throws the ball wide — forgiveness shrinks on hard.
+    const aimSpread = (1.15 / window) * ramp
+    const powerIdeal = 0.92
+    const powerErr = (power - powerIdeal) * (1.55 / window) * ramp
+    const jitter = (Math.random() * 2 - 1) * 0.08 * ramp
+
+    const lateral = aimX * 3.4 * aimSpread + jitter
+    const up = 6.15 + power * 2.55 - Math.abs(powerErr) * 2.4
+    // Short/long misses from power error; aim also pulls depth off.
+    const deep =
+      5.35 +
+      power * 2.05 -
+      powerErr * 2.8 -
+      Math.abs(aimX) * 0.55 * aimSpread +
+      (Math.random() * 0.2 - 0.1) * ramp
+
+    ball = { x: aimX * 0.25, y: 1.7, z: 0.7 }
+    ballVel = { x: lateral, y: up, z: Math.max(3.8, deep) }
     phase = 'flying'
     followBall = true
-    message = 'Up…!'
+    flightAge = 0
+    bounces = 0
+    scored = false
+    touchedIron = false
+    banked = false
+    rimCooldown = 0
+    message =
+      Math.abs(aimX) > 0.35
+        ? 'Leaning… hope for a friendly bounce'
+        : 'Up…!'
     return true
   }
 
-  function gradeFlight() {
-    const dx = ball.x - RIM_X
-    const dy = ball.y - RIM_Y
-    const dz = ball.z - RIM_Z
-    const through =
-      Math.hypot(dx, dz) < rimR * 0.95 &&
-      dy < 0.35 &&
-      dy > -0.55 &&
-      ballVel.y < 1.5
-    return through
+  function hoopOffset() {
+    return {
+      dx: ball.x - RIM_X,
+      dy: ball.y - RIM_Y,
+      dz: ball.z - RIM_Z,
+      radial: Math.hypot(ball.x - RIM_X, ball.z - RIM_Z),
+    }
   }
 
-  function resolveShot(make: boolean) {
+  /** Clean drop through the net from above. */
+  function tryScore(kind: 'swish' | 'bounce' | 'bank') {
+    if (scored) return false
+    const { dy, radial } = hoopOffset()
+    const limit = kind === 'swish' ? swishR : scoreR
+    if (radial > limit) return false
+    if (dy > 0.28 || dy < -0.65) return false
+    if (ballVel.y > 0.8) return false
+    scored = true
+    ball.x = RIM_X + (ball.x - RIM_X) * 0.15
+    ball.z = RIM_Z
+    ballVel = { x: ballVel.x * 0.15, y: -2.4, z: ballVel.z * 0.1 }
+    resolveShot(true, kind)
+    return true
+  }
+
+  function bounceRim() {
+    const { dx, dz, radial, dy } = hoopOffset()
+    if (rimCooldown > 0) return false
+    // Hit the iron ring (not the open hole).
+    const inner = rimR * 0.78
+    const outer = rimR + BALL_R * 0.95
+    if (radial < inner || radial > outer) return false
+    if (Math.abs(dy) > BALL_R + 0.12) return false
+
+    touchedIron = true
+    bounces += 1
+    rimCooldown = 0.12
+
+    // Push outward from rim center + kick up/side with energy loss.
+    const nx = radial > 0.001 ? dx / radial : 1
+    const nz = radial > 0.001 ? dz / radial : 0
+    const outward = radial < rimR ? 1 : -0.35
+    const kick = 2.4 + Math.random() * 1.6
+    ballVel.x = ballVel.x * 0.35 + nx * kick * outward + (Math.random() - 0.5) * 1.4
+    ballVel.z = ballVel.z * 0.25 + nz * kick * outward + (Math.random() - 0.5) * 0.9
+    ballVel.y = Math.abs(ballVel.y) * 0.35 + 1.1 + Math.random() * 1.3
+
+    // Nudge off the rim so we don't stick.
+    const push = (outer + 0.02) - radial
+    if (outward > 0 && push > 0) {
+      ball.x += nx * push
+      ball.z += nz * push
+    }
+
+    message =
+      bounces === 1
+        ? 'Off the rim…'
+        : bounces === 2
+          ? 'Rattling…'
+          : 'Still alive…!'
+    return true
+  }
+
+  function bounceBackboard() {
+    const onBoard =
+      ball.z >= BOARD_Z - 0.08 &&
+      ball.y > 2.55 &&
+      ball.y < 4.35 &&
+      Math.abs(ball.x) < 1.05 &&
+      ballVel.z > 0
+    if (!onBoard) return false
+    banked = true
+    bounces += 1
+    ball.z = BOARD_Z - 0.1
+    // Soft bank: reverse depth, keep some side spin, lose energy.
+    ballVel.z = -Math.abs(ballVel.z) * (0.42 + Math.random() * 0.18)
+    ballVel.x *= 0.7 + Math.random() * 0.2
+    ballVel.y *= 0.78
+    // Slight pull toward the hoop center when the bank is decent.
+    if (Math.abs(ball.x) < 0.55 && ball.y > RIM_Y - 0.15 && ball.y < RIM_Y + 0.85) {
+      ballVel.x += -ball.x * 1.1
+      ballVel.z -= 0.35
+    }
+    message = 'Bank…!'
+    return true
+  }
+
+  function resolveShot(make: boolean, kind: 'swish' | 'bounce' | 'bank' | 'miss' = 'miss') {
     lastMake = make
     shotsLeft = Math.max(0, shotsLeft - 1)
     shotIndex += 1
     if (make) {
       makes += 1
-      const pts = mode === 'challenge' ? 100 + shotIndex * 15 : 100
-      score += pts
-      message = make ? 'SWISH!' : message
+      const bonus =
+        kind === 'swish' ? 20 : kind === 'bank' ? 10 : kind === 'bounce' ? 5 : 0
+      const base = mode === 'challenge' ? 100 + shotIndex * 15 : 100
+      score += base + bonus
+      message =
+        kind === 'swish'
+          ? 'SWISH!'
+          : kind === 'bank'
+            ? 'Bank shot!'
+            : 'Rim and in!'
     } else {
-      message = 'Off the iron…'
+      if (!touchedIron && !banked && ball.z < RIM_Z - 0.4) {
+        message = 'Airball!'
+      } else if (bounces >= 2) {
+        message = 'Rolled out…'
+      } else if (banked) {
+        message = 'Off the glass…'
+      } else {
+        message = 'Off the iron…'
+      }
       if (mode === 'challenge') {
-        // Soft miss penalty keeps chase interesting.
         score = Math.max(0, score - 10)
       }
     }
     phase = 'result'
-    resultTimer = make ? 1.35 : 1.05
+    resultTimer = make ? 1.35 : 1.1
   }
 
   function step() {
@@ -189,30 +315,32 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
     }
 
     if (phase === 'flying') {
-      ballVel.y -= 14.5 * DT
+      flightAge += DT
+      rimCooldown = Math.max(0, rimCooldown - DT)
+
+      ballVel.y -= 14.8 * DT
       ball.x += ballVel.x * DT
       ball.y += ballVel.y * DT
       ball.z += ballVel.z * DT
 
-      // Soft backboard bounce.
-      if (ball.z > RIM_Z + 0.35 && ball.y > 2.2 && ball.y < 4.2) {
-        ball.z = RIM_Z + 0.35
-        ballVel.z *= -0.35
-        ballVel.x *= 0.85
-        ballVel.y *= 0.9
+      bounceBackboard()
+      bounceRim()
+
+      // Clean swish — must be centered, no iron yet.
+      if (!touchedIron && !banked) {
+        if (tryScore('swish')) return
+      } else {
+        // After contact, a softer window can still drop.
+        if (tryScore(banked && !touchedIron ? 'bank' : 'bounce')) return
       }
 
-      if (ball.z > RIM_Z - 0.55 && ball.z < RIM_Z + 0.55 && !lastMake) {
-        if (gradeFlight()) {
-          ball.x = RIM_X
-          ball.z = RIM_Z
-          ballVel = { x: 0, y: -2.2, z: 0 }
-          resolveShot(true)
-          return
-        }
+      // Too many rattles or hanging forever → miss.
+      if (bounces >= 5 || flightAge > 4.2) {
+        resolveShot(false)
+        return
       }
 
-      if (ball.y < 0.22 || ball.z > RIM_Z + 3.5 || ball.z < -1) {
+      if (ball.y < 0.22 || ball.z > RIM_Z + 4.2 || ball.z < -1.2) {
         ball.y = Math.max(0.22, ball.y)
         resolveShot(false)
       }
@@ -236,6 +364,12 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
     lastMake = null
     followBall = false
     released = false
+    bounces = 0
+    flightAge = 0
+    scored = false
+    touchedIron = false
+    banked = false
+    rimCooldown = 0
   }
 
   function snapshot(): BasketballSnapshot {
@@ -254,6 +388,7 @@ export function createBasketballMatch(options: BasketballOptions = {}) {
       lastMake,
       rimScale: difficulty.rimScale,
       followBall,
+      bounces,
     }
   }
 
