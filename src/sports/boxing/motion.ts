@@ -1,4 +1,4 @@
-import type { BoxingAction, Side } from './match.ts';
+import type { BoxingAction, Side } from './match';
 
 type Vec = { x: number; y: number };
 type Joint = { position: Vec; velocity: Vec; confidence: number };
@@ -59,6 +59,7 @@ export function createBoxingRecognizer(profile: Calibration) {
 
   return {
     reset,
+    ready: () => locked,
     update(frame: MotionFrame): { guard: boolean; action: BoxingAction | null } {
       const idle = { guard: false, action: null };
       const { tMs, joints } = frame;

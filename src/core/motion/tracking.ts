@@ -3,7 +3,7 @@ import type { Calibration, Joint, Joints, MotionFrame, Point, PoseSample, Side, 
 
 type Body = { center: Vec2; width: number; depth?: number; lean?: number }
 
-function bodyOf(sample: PoseSample): Body | null {
+export function readShoulderFrame(sample: PoseSample): Body | null {
   const left = sample.joints.leftShoulder
   const right = sample.joints.rightShoulder
   if (!left || !right || Math.min(left.confidence, right.confidence) < JOINT_CONFIDENCE) return null
@@ -80,7 +80,7 @@ export function createCalibration(hand: Side) {
     progress: () => profile ? 1 : clamp(((window.at(-1)?.tMs ?? 0) - (window[0]?.tMs ?? 0)) / holdMs),
     update(sample: PoseSample): Calibration | null {
       if (profile) return profile
-      const body = bodyOf(sample)
+      const body = readShoulderFrame(sample)
       const joints = body ? bodyJoints(sample, body, body.width) : {}
       const dominant = joints[`${hand}Wrist`]?.position
       const aim = joints[`${opposite(hand)}Wrist`]?.position
@@ -129,7 +129,7 @@ export function createMotionTracker(profile: Calibration, sport: Sport) {
   return {
     update(sample: PoseSample): MotionFrame {
       const tMs = sample.tMs
-      const body = bodyOf(sample)
+      const body = readShoulderFrame(sample)
       if (!body || required.some(key => (sample.joints[key]?.confidence ?? 0) < JOINT_CONFIDENCE)) {
         newDistance = null
         if (sport === 'bowling' && body && lastValid !== null && validSince !== null

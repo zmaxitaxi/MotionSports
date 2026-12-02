@@ -1,6 +1,8 @@
 export type Side = 'left' | 'right';
 export type BoxingAction = { type: 'punch' | 'dodge'; side: Side; tMs: number };
 export type RingPosition = { x: number; z: number };
+export const BOXING_ROUND_SECONDS = 30;
+export const BOXING_STEP = 1 / 60;
 type Result = 'win' | 'loss' | 'draw';
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
@@ -8,7 +10,7 @@ function moveToward(position: RingPosition, target: RingPosition, speed: number)
   const dx = target.x - position.x;
   const dz = target.z - position.z;
   const distance = Math.hypot(dx, dz);
-  const step = Math.min(distance, speed / 60);
+  const step = Math.min(distance, speed * BOXING_STEP);
   if (distance > 0) {
     position.x += dx / distance * step;
     position.z += dz / distance * step;
@@ -16,7 +18,7 @@ function moveToward(position: RingPosition, target: RingPosition, speed: number)
   return step;
 }
 
-export function createBoxingMatch(seed: number) {
+export function createBoxingMatch(seed = 1) {
   let random = seed >>> 0;
   let tick = 0;
   let player = 100;
@@ -90,19 +92,22 @@ export function createBoxingMatch(seed: number) {
         player = Math.max(0, player - (phase === 'guard' ? 4 : 14));
         lastRivalImpact = tick;
       }
-      if (!player || !rival || tick === 1800) {
+      if (!player || !rival || tick === BOXING_ROUND_SECONDS / BOXING_STEP) {
         result = player === rival ? 'draw' : player > rival ? 'win' : 'loss';
       }
       return playerImpact || contact;
     },
     snapshot() {
       const cycle = tick % 132;
+      // The avatar rigs face +z before applying these rotations.
+      const rivalYaw = Math.atan2(playerPosition.x - rivalPosition.x, playerPosition.z - rivalPosition.z);
       return {
-        elapsed: tick / 60, player, rival, result, playerPhase: playerPhase(),
+        elapsed: tick * BOXING_STEP, player, rival, result, playerPhase: playerPhase(),
         playerSide: action?.side ?? 'left', rivalSide,
         rivalPhase: cycle >= 90 ? 'recover' : cycle >= 57 ? 'windup' : 'idle',
         contact, playerImpact,
         playerPosition: { ...playerPosition }, rivalPosition: { ...rivalPosition },
+        playerYaw: rivalYaw + Math.PI, rivalYaw,
         playerStride, rivalStride,
         actionAge: tick - actionStart,
         rivalCycle: cycle,
@@ -112,3 +117,5 @@ export function createBoxingMatch(seed: number) {
     },
   };
 }
+
+export type BoxingSnapshot = ReturnType<ReturnType<typeof createBoxingMatch>['snapshot']>;

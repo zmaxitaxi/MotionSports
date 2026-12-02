@@ -1,24 +1,31 @@
 import { useEffect, useRef } from 'react'
 import type { CameraFrame } from '../motion/camera'
 import type { GripSample } from '../motion/hand'
+import { JOINTS } from '../motion/types'
 import type { Joint } from '../motion/types'
 
 type Props = {
   video?: HTMLVideoElement
   readPose: () => CameraFrame | null
   readHand?: () => GripSample | null
+  showLegs?: boolean
   className?: string
 }
 
-const edges: [Joint, Joint][] = [
+const upperBodyEdges: [Joint, Joint][] = [
   ['leftShoulder', 'rightShoulder'],
   ['leftShoulder', 'leftElbow'], ['leftElbow', 'leftWrist'],
   ['rightShoulder', 'rightElbow'], ['rightElbow', 'rightWrist'],
   ['leftShoulder', 'leftHip'], ['rightShoulder', 'rightHip'], ['leftHip', 'rightHip'],
 ]
+const fullBodyEdges: [Joint, Joint][] = [
+  ...upperBodyEdges, ['leftHip', 'leftKnee'], ['leftKnee', 'leftAnkle'],
+  ['rightHip', 'rightKnee'], ['rightKnee', 'rightAnkle'],
+]
+const upperBodyJoints = JOINTS.filter(joint => !joint.endsWith('Knee') && !joint.endsWith('Ankle'))
 const fingers = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [0, 9, 10, 11, 12], [0, 13, 14, 15, 16], [0, 17, 18, 19, 20]]
 
-export default function CameraPreview({ video, readPose, readHand, className = '' }: Props) {
+export default function CameraPreview({ video, readPose, readHand, showLegs = false, className = '' }: Props) {
   const preview = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
 
@@ -66,7 +73,7 @@ export default function CameraPreview({ video, readPose, readHand, className = '
         context.strokeStyle = '#b6fb91'
         context.fillStyle = '#f4ffe6'
         context.lineWidth = 2
-        for (const [a, b] of edges) {
+        for (const [a, b] of showLegs ? fullBodyEdges : upperBodyEdges) {
           const left = position(a)
           const right = position(b)
           if (!left || !right) continue
@@ -75,7 +82,7 @@ export default function CameraPreview({ video, readPose, readHand, className = '
           context.lineTo(right[0], right[1])
           context.stroke()
         }
-        for (const joint of Object.keys(frame.sample.joints) as Joint[]) {
+        for (const joint of showLegs ? JOINTS : upperBodyJoints) {
           const p = position(joint)
           if (!p) continue
           context.beginPath()
@@ -109,7 +116,7 @@ export default function CameraPreview({ video, readPose, readHand, className = '
     }
     handle = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(handle)
-  }, [readPose, readHand, video])
+  }, [readPose, readHand, showLegs, video])
 
   return <div className={('camera-preview ' + className).trim()} aria-label="Mirrored webcam preview">
     <div className="camera-feed">{video && <video ref={preview} playsInline muted autoPlay aria-hidden="true" />}</div>

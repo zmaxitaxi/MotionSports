@@ -1,9 +1,13 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { createBoxingMatch } from '../src/sports/boxing/match.ts';
-import { createBoxingRecognizer, type MotionFrame } from '../src/sports/boxing/motion.ts';
-import { createFootworkTracker } from '../src/sports/boxing/footwork.ts';
-import { createPoseScale } from '../src/sports/boxing/poseScale.ts';
+import { createBoxingMatch } from '../src/sports/boxing/match';
+import { createBoxingRecognizer, type MotionFrame } from '../src/sports/boxing/motion';
+import { createFootworkTracker } from '../src/sports/boxing/footwork';
+import { createPoseScale } from '../src/sports/boxing/poseScale';
+import { createBoxingInput } from '../src/core/sports/boxing/input';
+import { createBoxingSession } from '../src/core/sports/boxing/session';
+import type { BoxingSessionInput } from '../src/core/sports/boxing/session';
+import type { CameraFrame } from '../src/core/motion/camera';
 
 function advance(match: ReturnType<typeof createBoxingMatch>, ticks: number) {
   for (let i = 0; i < ticks; i++) match.step();
@@ -66,6 +70,77 @@ test('the player stays inside the ring and the rival moves independently', () =>
   match.moveTo({ x: 4, z: 4 });
   advance(match, 65);
   assert.deepEqual(match.snapshot().playerPosition, { x: 1, z: 0.94 });
+});
+
+test('fighters face each other throughout footwork and the opponent windup', () => {
+  const match = createBoxingMatch(1);
+  const start = match.snapshot();
+  match.moveTo({ x: 1, z: 0.77 });
+  for (let step = 0; step < 100; step++) {
+    match.step();
+    const { playerPosition, rivalPosition, playerYaw, rivalYaw } = match.snapshot();
+    const dx = playerPosition.x - rivalPosition.x;
+    const dz = playerPosition.z - rivalPosition.z;
+    const distance = Math.hypot(dx, dz);
+    assert.ok(Math.abs(Math.sin(rivalYaw) - dx / distance) < 1e-12);
+    assert.ok(Math.abs(Math.cos(rivalYaw) - dz / distance) < 1e-12);
+    assert.ok(Math.abs(Math.sin(playerYaw) + dx / distance) < 1e-12);
+    assert.ok(Math.abs(Math.cos(playerYaw) + dz / distance) < 1e-12);
+  }
+  assert.notEqual(match.snapshot().rivalYaw, start.rivalYaw);
+});
+
+function cameraFrame(tMs: number, width: number, forward = 0, offset = 0): CameraFrame {
+  const point = (x: number, y: number, depth = 0) => ({
+    position: { x: x * width + offset, y: y * width }, depth: depth * width, confidence: 1,
+  });
+  return { aspect: 4 / 3, inferenceMs: 0, sample: { tMs, joints: {
+    leftShoulder: point(-0.5, 0), rightShoulder: point(0.5, 0),
+    leftElbow: point(-0.65, -0.3), rightElbow: point(0.65, -0.3),
+    leftWrist: point(-0.47, 0.12, forward), rightWrist: point(0.47, 0.12),
+    leftAnkle: point(-0.32, -1.3), rightAnkle: point(0.32, -1.3),
+  } } };
+}
+
+test('shared camera frames drive one launch at either distance and clear stale tracking', () => {
+  for (const width of [0.14, 0.29]) {
+    const motion = createBoxingInput();
+    for (let t = 0; t <= 350; t += 50) motion.update(cameraFrame(t, width), t);
+    const forward = cameraFrame(400, width, 0.42);
+    assert.deepEqual(motion.update(forward, 400).action, { type: 'punch', side: 'left', tMs: 400 });
+    const repeated = motion.update(forward, 410);
+    assert.equal(repeated.ready, true);
+    assert.equal(repeated.action, null);
+    const moving = motion.update(cameraFrame(450, width, 0, width * .28), 450);
+    assert.ok(moving.position && moving.position.x > 0);
+    assert.equal(moving.action, null);
+    const stale = motion.update(forward, 630);
+    assert.equal(stale.ready, false);
+    assert.equal(stale.position, null);
+    assert.equal(stale.guard, false);
+    const reacquiring = motion.update(cameraFrame(650, width, 0.42), 650);
+    assert.equal(reacquiring.ready, false);
+    assert.equal(reacquiring.action, null);
+  }
+});
+
+test('the arcade session reports a hit once and starts a clean rematch', () => {
+  const session = createBoxingSession();
+  const update = (dt: number, nowMs: number, options: Partial<BoxingSessionInput> = {}) =>
+    session.update({ dt, nowMs, pose: null, mode: 'keyboard', ...options });
+  const windup = update(.1, 0, { action: { type: 'punch', side: 'right' } });
+  assert.equal(windup.playerLanded, false);
+  assert.equal(windup.snapshot.rival, 100);
+  const hit = update(.05, 50);
+  assert.equal(hit.playerLanded, true);
+  assert.equal(hit.snapshot.rival, 89);
+  assert.equal(update(0, 51).playerLanded, false);
+  const moving = update(.1, 151, { movement: { x: .5, z: 0 } });
+  assert.ok(moving.snapshot.playerPosition.x > 0);
+  session.clearInput();
+  assert.deepEqual(update(.1, 251).snapshot.playerPosition, moving.snapshot.playerPosition);
+  session.reset();
+  assert.deepEqual(session.snapshot(), createBoxingMatch().snapshot());
 });
 
 test('the rival telegraphs and resolves each defensive state exactly once', () => {
