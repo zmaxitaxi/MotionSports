@@ -1,0 +1,17 @@
+.boxing-bout .arcade-scorecard { width: min(310px,54vw); }
+.boxing-call { top: 39%; }
+.boxing-health { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; padding: 5px 9px; }
+.boxing-health label { display: grid; gap: 3px; min-width: 0; color: #264858; font-size: 12px; font-weight: 800; }
+.boxing-health label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.boxing-health meter { width: 100%; height: 8px; }
+.boxing-health meter::-webkit-meter-bar { background: #dae7e9; border: 0; border-radius: 5px; }
+.boxing-health meter::-webkit-meter-optimum-value { background: #378581; border-radius: 5px; }
+.boxing-health label + label meter::-webkit-meter-optimum-value { background: #cc6c5b; }
+.boxing-health meter::-moz-meter-bar { background: #378581; }
+.boxing-health label + label meter::-moz-meter-bar { background: #cc6c5b; }
+.boxing-bout .arcade-input-cluster { max-width: min(55%,540px); }
+.boxing-bout .arcade-dialog .actions { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .boxing-bout .game-layout button { min-height: 26px; padding-inline: 5px; }
+  .boxing-bout .arcade-scorecard { top: 8px; }
+}

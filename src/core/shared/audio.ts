@@ -1,4 +1,4 @@
-type Cue = 'tick' | 'go' | 'ready' | 'roll' | 'arrow' | 'impact' | 'hit' | 'win'
+type Cue = 'bell' | 'glove' | 'swing' | 'bat' | 'tick' | 'go' | 'ready' | 'roll' | 'arrow' | 'impact' | 'hit' | 'win'
 
 let context: AudioContext | undefined
 let muted = false
@@ -71,6 +71,20 @@ export function playCue(cue: Cue, strength = 1) {
   const ctx = context
   if (muted || ctx?.state !== 'running') return
   const t = ctx.currentTime
+  if (cue === 'bell') {
+    for (const [frequency, volume] of [[686,.16],[1490,.07],[2070,.045]]) {
+      tone(ctx, t, frequency, frequency * .993, .78, volume, 'sine')
+    }
+  }
+  if (cue === 'glove') {
+    tone(ctx, t, 144, 52, .14, .24 * strength, 'sine')
+    crack(ctx, t, 1250, .21 * strength, .075)
+  }
+  if (cue === 'swing') crack(ctx, t, 1600, .10, .115)
+  if (cue === 'bat') {
+    crack(ctx, t, 4500, .34, .053)
+    tone(ctx, t, 710, 297, .081, .23, 'triangle')
+  }
   if (cue === 'tick') tone(ctx, t, 440, 360, 0.11, 0.09, 'sine')
   if (cue === 'go' || cue === 'ready') tone(ctx, t, 660, 792, 0.16, cue === 'go' ? 0.12 : 0.055, 'triangle')
   if (cue === 'roll') tone(ctx, t, 124, 48, 0.24, 0.13, 'sine')

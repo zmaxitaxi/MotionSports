@@ -67,3 +67,30 @@ describe('baseball batting round', () => {
     expect(match.snapshot()).toMatchObject({ phase: 'wait', score: 0, pitchesLeft: PITCHES, homeRuns: 0 })
   })
 })
+
+describe('forgiving baseball controls', () => {
+  it.each(['left', 'right'] as const)('accepts a short relaxed %s sweep that slows near the end', hand => {
+    const tracker = createBattingMotion(hand)
+    const path = [.12, .06, -.045, -.16, -.218, -.23]
+    const events = path.map((x, i) => tracker.update(pose(i * 73, hand, x), i * 73, true).swing)
+    expect(events.filter(Boolean)).toHaveLength(1)
+  })
+
+  it('ignores small wrist jitter and a slow return to rest', () => {
+    const tracker = createBattingMotion('right')
+    const path = [.41, .39, .43, .38, .42, .35, .29, .23, .17, .11, .05, -.01]
+    for (const [i, x] of path.entries()) {
+      expect(tracker.update(pose(i * 105, 'right', x), i * 105, true).swing).toBe(false)
+    }
+  })
+
+  it.each([[.51,'weak'], [.64,'solid'], [.84,'perfect'], [.95,'solid'], [1.08,'weak']] as const)(
+    'grades a swing at pitch progress %s as %s', (progress, quality) => {
+      const match = createBaseballMatch()
+      for (let i = 0; i < 180 && match.snapshot().ballT < progress; i++) match.step()
+      expect(match.swingBat()).toBe(true)
+      expect(match.swingBat()).toBe(false)
+      for (let i = 0; i < 90 && !match.snapshot().quality; i++) match.step()
+      expect(match.snapshot()).toMatchObject({ quality, contacted: true, pitchesLeft: PITCHES - 1 })
+    })
+})

@@ -153,7 +153,7 @@ export function AthleteModel({ variant, pose='idle', phase=0, equipment=true, bo
   }
   const root = useRef<Group>(null)
   return <><group ref={root} name={`${variant} athlete`}>
-    {[-1,1].map(side=><group key={side} position={[side*.095,0,pose==='bowling'?side*.052:0]}>
+    {[-1,1].map(side=><group name={side < 0 ? "left-leg" : "right-leg"} key={side} position={[side*.095,0,pose==='bowling'?side*.052:0]}>
       <Oval at={[0,.086,.039]} size={[.102,.076,.155]} color="#f1eee4"/>
       <Oval at={[0,.045,.041]} size={[.102,.031,.157]} color="#486174"/>
       <Oval at={[0,.192,0]} size={[.061,.105,.064]} color="#f7f1dd"/>

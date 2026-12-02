@@ -5,17 +5,22 @@ import './console.css'
 
 export type AvatarVariant = 'mint' | 'coral' | 'violet'
 type Sport = 'bowling' | 'archery'
-type Mode = Sport | 'championship'
+export type ArcadeMode = Sport | 'championship' | 'boxing' | 'baseball'
+type Mode = ArcadeMode
 
 const modes: { id: Mode; name: string; format: string; players: string }[] = [
   { id: 'bowling', name: 'Bowling', format: `${BOWLING_FRAMES} frames`, players: '1 player' },
   { id: 'archery', name: 'Archery', format: 'Three arrows', players: '1 player' },
+  { id: 'boxing', name: 'Boxing', format: '30-second bout', players: '1 player' },
+  { id: 'baseball', name: 'Baseball', format: 'Eight pitches', players: '1 player' },
   { id: 'championship', name: 'Championship', format: 'Two events', players: '2–3 players' },
 ]
 
 const mapDescriptions: Record<Mode, string> = {
   bowling: 'Gameplay view down the bowling lane toward a full rack of pins',
   archery: 'Gameplay view of the bow, forest range, and target',
+  boxing: 'Behind the local athlete in a brightly lit boxing ring',
+  baseball: 'A batter and pitcher in the Motion Sports ballpark',
   championship: 'Three athletes on the championship medal podium',
 }
 const art = (name: string) => `${import.meta.env.BASE_URL}art/${name}.webp`
@@ -34,6 +39,12 @@ function SportIcon({ mode }: { mode: Mode }) {
     </> : mode === 'archery' ? <>
       <circle cx="22" cy="27" r="16" fill="#e97869" stroke="#ad5854" strokeWidth="1.5"/><circle cx="22" cy="27" r="11.4" fill="#fff8e4"/><circle cx="22" cy="27" r="7.2" fill="#ea8b73"/><circle cx="22" cy="27" r="3.5" fill="#f6d473"/>
       <path d="M22 27 39 9" stroke="#3c5867" strokeWidth="2.5" strokeLinecap="round"/><path d="m33 9 6-5 1 5 4 1-6 5-5-1z" fill="#4c9b96"/>
+    </> : mode === 'boxing' ? <>
+      <path d="M13 28V17c0-7 5-11 13-11 9 0 14 6 14 14 0 6-3 9-9 11l-2 9H14l-2-10c-4-1-6-4-6-8s3-7 6-6" fill="#e47a65" stroke="#9e534b" strokeWidth="1.7"/>
+      <path d="M14 33h16l-1 7H15Z" fill="#fff3d3"/><path d="M19 15c2-2 5-3 8-3" fill="none" stroke="#ffd3bb" strokeWidth="2.5" strokeLinecap="round"/>
+    </> : mode === 'baseball' ? <>
+      <path d="m8 37 5 4 27-25c3-3-2-9-5-6Z" fill="#bd9068" stroke="#856048" strokeWidth="1.5"/><path d="m8 36 5 5 5-6-4-4z" fill="#4d737b"/>
+      <circle cx="13" cy="14" r="7" fill="#fff8e1" stroke="#8c9aa1" strokeWidth="1.3"/><path d="M9 9c3 2 3 8 0 10m8-10c-3 2-3 8 0 10" stroke="#d27866" strokeWidth="1.1" fill="none"/>
     </> : <>
       <path d="M15 11H7v5c0 6 4 10 11 11M33 11h8v5c0 6-4 10-11 11" fill="none" stroke="#a48443" strokeWidth="3.4"/>
       <path d="M13 8h22l-2 12c-1 5-4 9-8 10v5l7 3v3H16v-3l7-3v-5c-5-2-8-5-9-10z" fill="#edbf58" stroke="#ad8335" strokeWidth="1.5"/><path d="m18 11 3 14-4-5-1-9z" fill="#fff3aa"/>
@@ -66,8 +77,8 @@ export function ConsoleFrame({ children, onHome, cameraStatus, muted, onToggleMu
   </div>
 }
 
-export function TitleScreen({ onStart, onKeyboard }: { onStart: () => void; onKeyboard: () => void }) {
-  const [preview, setPreview] = useState<Mode>('bowling')
+export function TitleScreen({ onStart, onKeyboard, initialMode = 'bowling' }: { onStart: () => void; onKeyboard: () => void; initialMode?: Mode }) {
+  const [preview, setPreview] = useState<Mode>(initialMode)
   return <main className="ms-menu ms-launch" aria-labelledby="ms-title">
     <div className="ms-menu-inner">
       <div className="ms-menu-heading"><h1 id="ms-title">Main menu</h1></div>

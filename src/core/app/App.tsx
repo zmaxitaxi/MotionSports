@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, Camera, Keyboard, RotateCcw, Trophy } from 'lucide-react'
 import { matchReducer, newMatch, SPORTS, standings } from '../championship/match'
@@ -11,9 +11,13 @@ import { muteAudio, playCue, unlockAudio } from '../shared/audio'
 import { personalBest, savePersonalBest } from '../shared/records'
 import { bowlingCard } from '../sports/bowling/scoring'
 import { ArcadeScreen, Avatar, ConsoleFrame, Podium, TitleScreen, TutorialVisual } from '../visuals/Console'
+import type { ArcadeMode } from '../visuals/Console'
 import CameraPreview from './CameraPreview'
 import Game from './Game'
 import './app.css'
+
+const BaseballGame = lazy(() => import('../visuals/BaseballGame'))
+const BoxingGame = lazy(() => import('../visuals/BoxingBout'))
 
 const variants: { color: AvatarVariant; label: string }[] = [
   { color: 'mint', label: 'Mint' }, { color: 'coral', label: 'Coral' }, { color: 'violet', label: 'Violet' },
@@ -28,7 +32,14 @@ const tutorial: Record<Sport, string[]> = {
 }
 
 type InputMode = 'camera' | 'keyboard'
-type Page = 'title' | 'profile' | 'arcade' | 'roster' | 'match'
+type StyledSport = 'baseball' | 'boxing'
+type Page = 'title' | 'profile' | 'arcade' | 'roster' | 'match' | StyledSport
+
+function entrySport(): StyledSport | null {
+  if (typeof window === 'undefined') return null
+  const sport = new URLSearchParams(window.location.search).get('sport')
+  return sport === 'baseball' || sport === 'boxing' ? sport : null
+}
 type Target = { kind: 'arcade' } | { kind: 'turn'; id: number } | { kind: 'resume' }
 type Setup = { player: Player; target: Target; progress: number }
 type Pending = Setup & { engine: ReturnType<typeof createCalibration> }
@@ -111,6 +122,8 @@ function ResultCard({ match, onAdvance, onAgain, onArcade }: {
 
 export default function App() {
   const [page, go] = useState<Page>('title')
+  const [entry] = useState(entrySport)
+  const pendingEntry = useRef(entry)
   const [mode, setMode] = useState<InputMode>('camera')
   const [player, setPlayer] = useState(() => makePlayer(1))
   const [roster, setRoster] = useState(() => [makePlayer(1), makePlayer(2)])
@@ -131,11 +144,16 @@ export default function App() {
 
   useEffect(() => () => capture.current?.abort(), [])
 
+  const enterArcade = useCallback(() => {
+    go(pendingEntry.current ?? 'arcade')
+    pendingEntry.current = null
+  }, [])
+
   const continueTo = useCallback((target: Target) => {
     setSetup(null)
-    if (target.kind === 'arcade') go('arcade')
+    if (target.kind === 'arcade') enterArcade()
     if (target.kind === 'turn') dispatch({ type: 'play', turnId: target.id })
-  }, [])
+  }, [enterArcade])
 
   const onPose = useCallback((frame: CameraFrame) => {
     lastPose.current = frame
@@ -214,6 +232,7 @@ export default function App() {
   }
 
   function home() {
+    pendingEntry.current = null
     pending.current = null
     setSetup(null)
     stopCamera()
@@ -240,7 +259,7 @@ export default function App() {
     const person = { ...player, name: player.name.trim() || 'Player 1' }
     setPlayer(person)
     if (mode === 'camera') calibrate(person, { kind: 'arcade' })
-    else go('arcade')
+    else enterArcade()
   }
 
   function launchMatch(selected: Mode, players: Player[]) {
@@ -252,7 +271,12 @@ export default function App() {
     if (mode === 'camera' && selected !== 'championship') beginTurn(fresh.turns[0])
   }
 
-  function select(selected: Mode) {
+  function select(selected: ArcadeMode) {
+    if (selected === 'baseball' || selected === 'boxing') {
+      unlockAudio()
+      go(selected)
+      return
+    }
     if (selected === 'championship') {
       setRoster(current => [player, ...current.slice(1)])
       setRosterError('')
@@ -283,9 +307,11 @@ export default function App() {
   const playing = page === 'match' && match?.phase === 'playing'
   const cameraStatus = connection ? 'Camera active' : startingCamera ? 'Starting camera' : mode === 'keyboard' ? 'Keyboard' : 'Camera off'
 
-  return <ConsoleFrame onHome={home} cameraStatus={cameraStatus} muted={muted} immersive={playing}
+  const Venue = page === 'baseball' ? BaseballGame : page === 'boxing' ? BoxingGame : null
+
+  return <ConsoleFrame onHome={home} cameraStatus={cameraStatus} muted={muted} immersive={playing || !!Venue}
     onToggleMute={() => { unlockAudio(); muteAudio(!muted); setMuted(!muted) }}>
-    {page === 'title' && <TitleScreen onStart={() => openProfile('camera')} onKeyboard={() => openProfile('keyboard')} />}
+    {page === 'title' && <TitleScreen onStart={() => openProfile('camera')} onKeyboard={() => openProfile('keyboard')} initialMode={entry ?? undefined} />}
     {page === 'profile' && !setup && <main className="screen-panel profile-panel">
       <h1 className="screen-heading">Choose your player</h1>
       <form onSubmit={confirmProfile}>
@@ -295,13 +321,17 @@ export default function App() {
             {mode === 'camera' ? <Camera size={18} /> : <ArrowRight size={18} />}
             {mode === 'camera' ? 'Enable camera' : 'Enter arcade'}
           </button>
-          {mode === 'camera' && <button type="button" className="button button-secondary" onClick={() => { useKeyboard(); go('arcade') }}>
+          {mode === 'camera' && <button type="button" className="button button-secondary" onClick={() => { useKeyboard(); enterArcade() }}>
             <Keyboard size={17} /> Play with keyboard
           </button>}
         </div>
       </form>
     </main>}
     {page === 'arcade' && <ArcadeScreen playerName={player.name} onSelect={select} onEditPlayer={() => go('profile')} />}
+    {Venue && <Suspense fallback={<div className="screen-panel" role="status">Opening venue…</div>}>
+      <Venue key={page} player={player} mode={mode} calibration={profiles[profileKey(player)]} readPose={readPose} video={connection?.video}
+        cameraError={cameraError} onRetryCamera={() => startCamera()} onKeyboard={useKeyboard} onExit={backToArcade} />
+    </Suspense>}
     {page === 'roster' && <main className="screen-panel roster-panel">
       <h1 className="screen-heading">Championship</h1>
       <p>Bowling → Archery · Pass the camera between turns.</p>

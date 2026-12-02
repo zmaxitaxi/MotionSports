@@ -3,23 +3,23 @@ import { readShoulderFrame } from '../../motion/tracking'
 import { clamp, opposite } from '../../motion/types'
 import type { Calibration, Point, Side, Vec2 } from '../../motion/types'
 
-type Sample = Vec2 & { tMs: number; elbowX?: number }
+type Sample = { x: number; tMs: number }
 export type BattingPose = { tracking: boolean; ready: boolean; wrist: Vec2 | null; swing: boolean }
 
-const WINDOW_MS = 280
-const MAX_SAMPLE_GAP_MS = 160
-const START_X = .18
+const WINDOW_MS = 440
+const MAX_SAMPLE_GAP_MS = 220
+const START_X = .06
 const idle: BattingPose = { tracking: false, ready: false, wrist: null, swing: false }
 
 function visible(point: Point | undefined): point is Point {
-  return !!point && point.confidence >= .48
+  return !!point && point.confidence >= .40
 }
 
 /** Adapt the mirrored, across-body swing to the shared webcam samples. */
 export function createBattingMotion(hand: Side, calibration?: Calibration) {
   const sign = hand === 'right' ? 1 : -1
-  const minTravel = clamp((calibration?.swing.range ?? .85) * .60, .37, .66)
-  const minSpeed = clamp((calibration?.swing.referenceSpeed ?? 2.6) * .90, 1.65, 3.10)
+  const minTravel = clamp((calibration?.swing.range ?? .85) * .38, .26, .42)
+  const minSpeed = clamp((calibration?.swing.referenceSpeed ?? 2.6) * .35, .72, 1.24)
   const history: Sample[] = []
   let locked: Side | null = null
   let lastSeen = -Infinity
@@ -81,20 +81,15 @@ export function createBattingMotion(hand: Side, calibration?: Calibration) {
       }
 
       locked = side
-      const elbow = sample.joints[`${side}Elbow`]
       while (history.length && tMs - history[0].tMs > WINDOW_MS) history.shift()
-      const before = history.at(-1)
-      history.push({ x, y, tMs, elbowX: visible(elbow) ? xOf(elbow) : undefined })
-      if (!before || history.length < 3) {
-        reading = tracked
-        return reading
+      history.push({ x, tMs })
+      // Measure the whole inward sweep. A slower final frame should still register.
+      if (history.length >= 3) {
+        const start = history.reduce((peak, point) => point.x > peak.x ? point : peak)
+        const travel = start.x - x
+        const seconds = (tMs - start.tMs) / 1000
+        fired = seconds > 0 && travel >= minTravel && travel / seconds >= minSpeed
       }
-
-      const seconds = (tMs - before.tMs) / 1000
-      const wristSpeed = (before.x - x) / seconds
-      const elbowSpeed = visible(elbow) && before.elbowX !== undefined ? (before.elbowX - xOf(elbow)) / seconds : 0
-      const travel = Math.max(...history.map(point => point.x)) - x
-      fired = travel >= minTravel && wristSpeed >= minSpeed * .52 && Math.max(wristSpeed, elbowSpeed * .85) >= minSpeed
       reading = { ...tracked, swing: fired }
       return reading
     },

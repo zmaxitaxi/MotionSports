@@ -6,8 +6,10 @@ export const MOUND_Z = 18
 const PLATE_Z = 0.15
 export const FENCE_Z = 34
 export const FENCE_Y = 4.2
-export const SWING_WINDOW = [.40, 1.05] as const
-export const SWING_CUE = .76
+export const SWING_WINDOW = [.30, 1.12] as const
+export const SWING_CUE = .78
+export const SOLID_WINDOW = .20
+const PITCH_SECONDS = 1.55
 const DT = BASEBALL_STEP
 
 export type HitQuality = 'miss' | 'foul' | 'weak' | 'solid' | 'perfect'
@@ -37,7 +39,7 @@ export type BaseballSnapshot = {
  * Misses sail past the plate; hits arc out; HRs tracked over the fence.
  */
 export function createBaseballMatch(hand: Side = 'right') {
-  const sweetSpot = 0.86
+  const sweetSpot = SWING_CUE
   let phase: BaseballSnapshot['phase'] = 'wait'
   let ballT = 0
   let ball = { x: 0, y: 1.15, z: MOUND_Z }
@@ -75,10 +77,10 @@ export function createBaseballMatch(hand: Side = 'right') {
     points: number
   } {
     const abs = Math.abs(offset)
-    if (abs > 0.26) return { quality: 'miss', distanceFt: 0, points: 0 }
-    if (abs > 0.16) return { quality: 'foul', distanceFt: 45 + Math.random() * 25, points: 5 }
-    if (abs > 0.09) return { quality: 'weak', distanceFt: 130 + (0.16 - abs) * 550, points: 25 }
-    if (abs > 0.04) return { quality: 'solid', distanceFt: 270 + (0.09 - abs) * 1300, points: 60 }
+    if (abs > .43) return { quality: 'miss', distanceFt: 0, points: 0 }
+    if (abs > .33) return { quality: 'foul', distanceFt: 45 + Math.random() * 25, points: 5 }
+    if (abs > SOLID_WINDOW) return { quality: 'weak', distanceFt: 130 + (.33 - abs) * 420, points: 25 }
+    if (abs > .085) return { quality: 'solid', distanceFt: 270 + (SOLID_WINDOW - abs) * 570, points: 60 }
     return { quality: 'perfect', distanceFt: 435 + Math.random() * 30, points: 100 }
   }
 
@@ -158,13 +160,8 @@ export function createBaseballMatch(hand: Side = 'right') {
 
   function swingBat() {
     if (over || swung) return false
-    // Ignore swings during wait — only once the pitch is traveling.
-    if (phase === 'wait') return false
-    if (phase !== 'pitch' && phase !== 'swinging') return false
-    // Too early (ball just left the hand) — ignore twitchy false positives.
-    if (phase === 'pitch' && ballT < 0.38) return false
-    // Too late — ball already past.
-    if (phase === 'pitch' && ballT > 1.08) return false
+    if (phase !== 'pitch' || ballT < SWING_WINDOW[0] || ballT > SWING_WINDOW[1]) return false
+    timing = ballT - sweetSpot
     swung = true
     swinging = true
     swing = 1
@@ -208,7 +205,7 @@ export function createBaseballMatch(hand: Side = 'right') {
   }
 
   function stepPitchBall() {
-    ballT = Math.min(1.4, ballT + DT / 1.3)
+    ballT = Math.min(1.4, ballT + DT / PITCH_SECONDS)
     if (ballT <= 1) {
       ball = pitchPos(ballT)
       return
@@ -244,14 +241,11 @@ export function createBaseballMatch(hand: Side = 'right') {
     }
 
     if (swinging && !contacted && quality !== 'miss') {
-      swingProgress = Math.min(1, swingProgress + DT / 0.26)
-      swing = Math.max(swing, 0.92)
-      // Contact frame — bat meets ball if timing is right.
-      if (swingProgress >= 0.4 && swingProgress <= 0.52) {
-        applyContact(ballT - sweetSpot)
-      } else if (swingProgress >= 1) {
-        applyContact(ballT - sweetSpot)
-      }
+      // Show the gather immediately. An early accepted swing meets the incoming pitch at the plate.
+      const limit = ballT < .90 ? .16 : 1
+      swingProgress = Math.min(limit, swingProgress + DT / .26)
+      swing = Math.max(swing, .92)
+      if (swingProgress >= .4 && timing !== null) applyContact(timing)
     } else if (swinging) {
       swingProgress = Math.min(1, swingProgress + DT / 0.26)
       swing = Math.max(swing, 0.75)

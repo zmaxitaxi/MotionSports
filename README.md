@@ -12,7 +12,8 @@ Wii Sports–style webcam games in the browser.
 | **Table Tennis** | 3D table + paddle · wrist aims (or WASD) · first to 7 |
 | **Tennis** | Wii-style 3D court · lean + swing (or A/D + Space) · first to 4 |
 | **Adventure Run** | Full-body jump / lean / duck (or Space / A-D / S) |
-| **Boxing** | Webcam footwork, punches, blocks, and dodges (or WASD, Space, Shift, and Left/Right) |
+| **Boxing** | A 30-second bout with webcam footwork and guard. Use WASD, Space, Shift, and Left/Right in keyboard mode. |
+| **Baseball** | Eight pitches. Swing across your body with your batting hand, or press Space in the timing zone. |
 
 ## Play on your Mac
 
@@ -45,16 +46,18 @@ Mute lives on the Sprint screen. Best solo finish time is stored in `localStorag
 
 ## Branch for collaborators
 
-Start from `main`. Sports Plaza games live in `src/sports/`. Bowling, Archery, and Championship live in `src/core/` and share one entry at `/core/`.
+Start from `main`. Sports Plaza games live in `src/sports/`. Bowling, Archery, Baseball, Boxing, and Championship share `/core/`. The Arcade uses the shared camera setup and player avatars. The original Boxing development entry is at `/src/sports/boxing/dev/`.
 
-## Bowling, Archery, and championship
+## Camera arcade
 
-[Play Bowling, Archery, and Championship](https://motion-sports-ebon.vercel.app/core/)
+[Play the Motion Sports arcade](https://motion-sports-ebon.vercel.app/core/)
 
-Choose **Bowling, Archery & Championship** from Sports Plaza or open `/core/` directly. In solo camera play, choosing a sport opens the hand outline right away.
+Open **Boxing**, **Baseball**, or **Bowling, Archery & Championship** from Sports Plaza. Choose an avatar and batting hand during setup. Bowling and Archery guide you into the starting pose with a hand outline.
 
 - **Bowling.** Play ten frames with standard strike and spare scoring. Aim for five seconds, hold inside the ring, then swing back and forward to roll. Snap your wrist left or right at release to hook the ball, or use **A** and **D** in keyboard mode. After each frame, the camera faces your avatar and shows a bowling scorecard with strike and spare callouts.
 - **Archery.** Match your drawing wrist to the outline. Aim with one hand while pinching your thumb and index finger on the other hand and drawing back. When the grip locks, separate your thumb and index finger to shoot.
+- **Baseball.** Set your batting hand to the side and swing across as the pitch approaches. The ball camera follows hits toward the outfield and fences.
+- **Boxing.** The fighters face each other as they move. The aerial camera follows your translucent athlete through the bout. Move either hand to punch and hold one wrist with your other hand to guard.
 - **Camera view.** Choose Corner, Split screen, or Hide camera during a game. Visible previews draw the tracked body joints and the drawing hand when Archery recognizes it.
 
 The plan includes the shared motion interfaces, the Sprint and Boxing workstreams, and the release checks. [Motion Sports plan](./PLAN.md)

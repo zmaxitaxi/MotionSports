@@ -1,0 +1,26 @@
+.arcade-dialog-wrap { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: flex-start; padding: clamp(12px,3vw,42px); pointer-events: none; background: linear-gradient(0deg,#16324158,transparent 44%); }
+.arcade-dialog-wrap .arcade-dialog { pointer-events: auto; width: min(445px,100%); max-height: 94%; margin: 0; overflow: auto; padding: clamp(15px,2.2vw,28px); background: linear-gradient(#fffefbfa,#eaf3f4fa); border: 2px solid #f8fff9; box-shadow: 0 0 0 1px #608695,0 5px 16px #173d4c40; border-radius: 18px; }
+.arcade-dialog .screen-heading { font-size: clamp(26px,3vw,42px); }
+.arcade-dialog p { margin: 8px 0 16px; line-height: 1.4; }
+.arcade-dialog p.eyebrow { margin: 0 0 4px; }
+.arcade-dialog p.arcade-tracking-setup { font-size: 14px; color: #385d6c; }
+.arcade-paused,.arcade-results { align-items: center; justify-content: center; background: #16394762; }
+.arcade-result { font-size: clamp(29px,5vw,58px); color: #24748a; letter-spacing: -.045em; }
+.arcade-results-list { margin-block: 8px 17px; }
+.arcade-results-list div { display:flex; justify-content:space-between; border-bottom:1px solid #cbdcdd; padding: 5px 0; }
+.arcade-results-list dd { font-weight:800; }
+.arcade-fallback { margin-top: 5px; }
+.arcade-input-cluster { display: grid; justify-items: start; gap: 6px; max-width: min(75%,680px); }
+.arcade-cue { padding: 8px 13px; font-size: clamp(15px,1.6vw,25px); font-weight: 730; line-height: 1.2; color: #fffaf0; background: #173848ea; border-radius: 10px; border: 1px solid #d1e4de; }
+.arcade-pad, .arcade-tools { display: flex; align-items: flex-end; gap: 5px; }
+.arcade-pad .button { touch-action: none; user-select:none; }
+.arcade-game .arcade-tools .icon-button { background:#183c4bea; color:white; border:1px solid #c1d8d9; }
+.arcade-game .arcade-scorecard { width: min(315px,47vw); }
+.arcade-scorecard .ms-scorecard-heading { font-size: clamp(13px,1.6vw,21px); }
+.arcade-scorecard .ms-scorecard-heading b { font-size: clamp(15px,1.9vw,27px); }
+.arcade-scorecard .ms-score-frames small { font-size: clamp(10px,1.1vw,15px); }
+.arcade-scorecard .ms-score-frames b { font-size: clamp(12px,1.4vw,20px); white-space: normal; }
+.arcade-game .arcade-feed { position: absolute; top: clamp(95px,13vw,140px); right: 12px; width: clamp(85px,12vw,150px); }
+@media(max-width:600px){ .arcade-pad { flex-wrap:wrap; } .arcade-pad .button { min-height:35px; padding:5px 9px; } .arcade-tools { flex-direction:column; } }
+.arcade-distance { display:flex; align-items:center; gap:6px; padding:5px 8px; border-top:1px solid #c4d8db; background:#f0f8f7; color:#315766; font-weight:780; font-size:clamp(11px,1vw,14px); }
+.arcade-distance progress { flex:1; min-width:0; height:7px; accent-color:#358d91; }

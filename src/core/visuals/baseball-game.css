@@ -1,0 +1,18 @@
+.baseball-game .arcade-cue[data-ready="true"] { color: #123c2b; background: #cbf5c4; border-color: #f6ffe6; }
+.baseball-game .game-top .score-strip { max-width: min(40%,220px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.baseball-call { top: 51%; }
+.baseball-timing { display: flex; align-items: center; gap: 9px; width: min(215px,100%); padding: 5px 9px; border: 1px solid #cae3df; border-radius: 7px; background: #173848ed; color: white; font-size: 12px; font-weight: 800; }
+.baseball-timing-track { position: relative; display: flex; flex: 1; height: 8px; }
+.baseball-timing-track progress { appearance: none; width: 100%; height: 100%; overflow: hidden; border: 0; border-radius: 5px; background: #57747b; }
+.baseball-timing-track progress::-webkit-progress-bar { background: #57747b; }
+.baseball-timing-track progress::-webkit-progress-value { background: #e5f6fe; }
+.baseball-timing-track progress::-moz-progress-bar { background: #e5f6fe; }
+.baseball-timing-track i { position: absolute; inset-block: 0; background: #a7ec9c99; border-inline: 1px solid #dffbc7; pointer-events: none; }
+.baseball-game .arcade-input-cluster { max-width: min(55%,550px); }
+.baseball-game .arcade-dialog { width: min(415px,100%); }
+.baseball-game .arcade-dialog .actions { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .baseball-game .arcade-input-cluster { max-width: 52%; }
+  .baseball-game .game-layout button { min-height: 26px; padding-inline: 5px; }
+  .baseball-game .arcade-scorecard { top: 8px; }
+}

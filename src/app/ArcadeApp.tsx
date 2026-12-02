@@ -79,9 +79,14 @@ export function ArcadeApp() {
             <span className="arcade-card-go">Play</span>
           </button>
         ))}
-        <a className="arcade-card arcade-card-core" href={`${import.meta.env.BASE_URL}src/sports/boxing/dev/`}>
+        <a className="arcade-card arcade-card-core" href={`${import.meta.env.BASE_URL}core/?sport=boxing`}>
           <span className="arcade-card-title">Boxing</span>
           <span className="arcade-card-blurb">Punch, block, and dodge in a 30-second match.</span>
+          <span className="arcade-card-go">Play</span>
+        </a>
+        <a className="arcade-card arcade-card-core" href={`${import.meta.env.BASE_URL}core/?sport=baseball`}>
+          <span className="arcade-card-title">Baseball</span>
+          <span className="arcade-card-blurb">Time your swing and chase a home run over eight pitches.</span>
           <span className="arcade-card-go">Play</span>
         </a>
         <a className="arcade-card arcade-card-core" href={`${import.meta.env.BASE_URL}core/`}>
