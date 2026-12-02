@@ -16,6 +16,7 @@ export type AdventureSnapshot = {
   lane: Lane
   y: number
   jumping: boolean
+  crouching: boolean
   dodging: boolean
   lives: number
   over: boolean
@@ -30,6 +31,7 @@ export function createAdventureRun() {
   let y = 0
   let vy = 0
   let jumping = false
+  let crouching = false
   let dodgeTimer = 0
   let lives = 3
   let over = false
@@ -41,14 +43,20 @@ export function createAdventureRun() {
   function setLane(next: Lane) {
     if (over) return
     lane = next
-    dodgeTimer = 0.25
+    dodgeTimer = 0.28
   }
 
   function jump() {
-    if (over || jumping || y > 0.02) return false
+    if (over || jumping || crouching || y > 0.02) return false
     jumping = true
-    vy = 5.2
+    vy = 5.4
     return true
+  }
+
+  function setCrouch(value: boolean) {
+    if (over || jumping) return
+    crouching = value
+    if (value) dodgeTimer = Math.max(dodgeTimer, 0.2)
   }
 
   function spawn() {
@@ -95,7 +103,8 @@ export function createAdventureRun() {
       if (obs.lane !== lane) continue
       const cleared =
         (obs.kind === 'rock' && y > 0.55) ||
-        (obs.kind === 'barrier' && dodgeTimer > 0 && y < 0.35)
+        (obs.kind === 'barrier' &&
+          (crouching || (dodgeTimer > 0 && y < 0.35)))
       if (cleared) continue
       lives -= 1
       invuln = 1.1
@@ -114,6 +123,7 @@ export function createAdventureRun() {
     y = 0
     vy = 0
     jumping = false
+    crouching = false
     dodgeTimer = 0
     lives = 3
     over = false
@@ -130,7 +140,8 @@ export function createAdventureRun() {
       lane,
       y,
       jumping,
-      dodging: dodgeTimer > 0,
+      crouching,
+      dodging: dodgeTimer > 0 || crouching,
       lives,
       over,
       obstacles: obstacles.map((obs) => ({ ...obs })),
@@ -138,7 +149,7 @@ export function createAdventureRun() {
     }
   }
 
-  return { setLane, jump, step, reset, snapshot }
+  return { setLane, jump, setCrouch, step, reset, snapshot }
 }
 
 export type AdventureRun = ReturnType<typeof createAdventureRun>

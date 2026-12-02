@@ -22,20 +22,20 @@ const SPORTS: Array<{
   },
   {
     id: 'pingpong',
-    title: 'Ping Pong',
-    blurb: 'Raise and lower your wrist to volley',
+    title: 'Table Tennis',
+    blurb: '3D paddle — wrist aims over the table',
     accent: '#ff8a3d',
   },
   {
     id: 'tennis',
     title: 'Tennis',
-    blurb: 'Slide sideways and swing to return',
+    blurb: 'Wii-style court — lean and swing',
     accent: '#7ed957',
   },
   {
     id: 'adventure',
     title: 'Adventure Run',
-    blurb: 'Jump rocks and dodge barriers',
+    blurb: 'Full-body jump, lean, and duck',
     accent: '#ffd84d',
   },
 ]

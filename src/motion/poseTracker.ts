@@ -15,6 +15,8 @@ const IDX = {
   rightElbow: 14,
   leftWrist: 15,
   rightWrist: 16,
+  leftHip: 23,
+  rightHip: 24,
 } as const
 
 type JointKey = keyof typeof IDX

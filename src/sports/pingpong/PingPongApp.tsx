@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
+import { playCue, unlockAudio } from '../../shared/audio'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
 import '../../shared/wii.css'
 import { createPingPongMatch, type PingPongSnapshot } from './match'
+import { TableTennisScene } from './TableTennisScene'
 
 type Props = { onBack?: () => void }
 
-function wristToPaddle(frame: MotionFrame): number | null {
+function wristToPaddle(frame: MotionFrame): { x: number; y: number } | null {
   const right = frame.joints.rightWrist
   const left = frame.joints.leftWrist
   const wrist =
@@ -17,34 +19,41 @@ function wristToPaddle(frame: MotionFrame): number | null {
         ? left
         : null
   if (!wrist) return null
-  // Screen y 0 top → 1 bottom. Map to paddle -1..1 (up positive).
-  return 1 - wrist.position.y * 2
+  return {
+    x: (wrist.position.x - 0.5) * 2,
+    y: 1 - wrist.position.y * 2,
+  }
 }
 
 export function PingPongApp({ onBack }: Props) {
   const match = useRef(createPingPongMatch())
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
   const [snap, setSnap] = useState<PingPongSnapshot>(match.current.snapshot())
-  const keys = useRef({ up: false, down: false })
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const keys = useRef({ up: false, down: false, left: false, right: false })
 
   const session = useMotionSession({
     autoStart: true,
     onFrame: (frame) => {
       if (phase !== 'play') return
-      const value = wristToPaddle(frame)
-      if (value !== null) match.current.setPlayerY(value)
+      const paddle = wristToPaddle(frame)
+      if (paddle) match.current.setPaddle(paddle.x, paddle.y)
     },
   })
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowUp' || event.key === 'w') keys.current.up = true
-      if (event.key === 'ArrowDown' || event.key === 's') keys.current.down = true
+      const key = event.key.toLowerCase()
+      if (key === 'arrowup' || key === 'w') keys.current.up = true
+      if (key === 'arrowdown' || key === 's') keys.current.down = true
+      if (key === 'arrowleft' || key === 'a') keys.current.left = true
+      if (key === 'arrowright' || key === 'd') keys.current.right = true
     }
     const up = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowUp' || event.key === 'w') keys.current.up = false
-      if (event.key === 'ArrowDown' || event.key === 's') keys.current.down = false
+      const key = event.key.toLowerCase()
+      if (key === 'arrowup' || key === 'w') keys.current.up = false
+      if (key === 'arrowdown' || key === 's') keys.current.down = false
+      if (key === 'arrowleft' || key === 'a') keys.current.left = false
+      if (key === 'arrowright' || key === 'd') keys.current.right = false
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
@@ -55,30 +64,31 @@ export function PingPongApp({ onBack }: Props) {
   }, [])
 
   useEffect(() => {
-    drawTable(canvasRef.current, snap)
-  }, [snap])
-
-  useEffect(() => {
     if (phase !== 'play') return
     let frame = 0
     let last = performance.now()
     let alive = true
-    let paddle = 0
+    let px = 0
+    let py = 0
     const tick = (now: number) => {
       if (!alive) return
       const steps = Math.min(30, Math.floor((now - last) / (1000 / 60)))
       for (let i = 0; i < steps; i += 1) {
-        if (keys.current.up) paddle = Math.min(1, paddle + 0.045)
-        if (keys.current.down) paddle = Math.max(-1, paddle - 0.045)
-        if (session.inputMode === 'keyboard') match.current.setPlayerY(paddle)
+        if (session.inputMode === 'keyboard') {
+          if (keys.current.left) px = Math.max(-1, px - 0.05)
+          if (keys.current.right) px = Math.min(1, px + 0.05)
+          if (keys.current.up) py = Math.min(1, py + 0.05)
+          if (keys.current.down) py = Math.max(-1, py - 0.05)
+          match.current.setPaddle(px, py)
+        }
         match.current.step()
       }
       if (steps > 0) last += steps * (1000 / 60)
       const next = match.current.snapshot()
       setSnap(next)
-      drawTable(canvasRef.current, next)
       if (next.over) {
         setPhase('finish')
+        playCue(next.winner === 'player' ? 'win' : 'finish')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -90,21 +100,25 @@ export function PingPongApp({ onBack }: Props) {
     }
   }, [phase, session.inputMode])
 
-  const start = () => {
+  const start = async () => {
+    await unlockAudio()
     match.current.reset()
     setSnap(match.current.snapshot())
     setPhase('play')
+    playCue('go')
   }
 
   return (
     <div className="wii-shell">
-      <div className="wii-stage sport-flat">
-        <canvas ref={canvasRef} className="sport-canvas" width={960} height={540} />
+      <div className="wii-stage">
+        <div className="sprint-canvas" aria-hidden="true">
+          <TableTennisScene snapshot={snap} />
+        </div>
         <div className="wii-hud">
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
-            <h1>Ping Pong</h1>
-            <p className="wii-tagline">First to 7 · wrist up/down or W/S</p>
+            <h1>Table Tennis</h1>
+            <p className="wii-tagline">First to 7 · move the paddle in 3D</p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
                 ← Sports Plaza
@@ -128,14 +142,15 @@ export function PingPongApp({ onBack }: Props) {
               video={session.previewVideo}
               tracking={session.tracking}
               joints={session.overlayJoints}
-              tip="Move wrist up/down"
+              tip="Move wrist over the table"
             />
             <div className="wii-panel">
               {phase === 'ready' && (
                 <>
                   <p>
-                    Raise and lower your wrist to move the paddle. Keyboard:{' '}
-                    <kbd>W</kbd>/<kbd>S</kbd> or arrows.
+                    Real table tennis — blue table, net, and paddles. Move your
+                    wrist left/right and up/down to aim the red paddle (or use
+                    WASD / arrows).
                   </p>
                   <div className="wii-actions">
                     <button
@@ -153,7 +168,11 @@ export function PingPongApp({ onBack }: Props) {
                     >
                       Keyboard
                     </button>
-                    <button type="button" className="wii-btn wii-btn-go" onClick={start}>
+                    <button
+                      type="button"
+                      className="wii-btn wii-btn-go"
+                      onClick={() => void start()}
+                    >
                       Ready!
                     </button>
                   </div>
@@ -162,14 +181,20 @@ export function PingPongApp({ onBack }: Props) {
                   )}
                 </>
               )}
-              {phase === 'play' && <p>Keep the rally alive. Serve flips after each point.</p>}
+              {phase === 'play' && (
+                <p>Keep the rally alive. Serve flips after each point.</p>
+              )}
               {phase === 'finish' && (
                 <>
                   <p>
                     {snap.winner === 'player' ? 'You win!' : 'Rival wins.'} Final{' '}
                     {snap.score.player}-{snap.score.rival}.
                   </p>
-                  <button type="button" className="wii-btn wii-btn-go" onClick={start}>
+                  <button
+                    type="button"
+                    className="wii-btn wii-btn-go"
+                    onClick={() => void start()}
+                  >
                     Play Again
                   </button>
                 </>
@@ -180,66 +205,4 @@ export function PingPongApp({ onBack }: Props) {
       </div>
     </div>
   )
-}
-
-function drawTable(canvas: HTMLCanvasElement | null, snap: PingPongSnapshot) {
-  if (!canvas) return
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  const { width: w, height: h } = canvas
-  ctx.clearRect(0, 0, w, h)
-  const grad = ctx.createLinearGradient(0, 0, 0, h)
-  grad.addColorStop(0, '#74c7ff')
-  grad.addColorStop(1, '#7ed957')
-  ctx.fillStyle = grad
-  ctx.fillRect(0, 0, w, h)
-
-  const tableX = w * 0.12
-  const tableY = h * 0.18
-  const tableW = w * 0.76
-  const tableH = h * 0.64
-  ctx.fillStyle = '#1f8f6a'
-  roundRect(ctx, tableX, tableY, tableW, tableH, 18)
-  ctx.fill()
-  ctx.strokeStyle = '#fff'
-  ctx.lineWidth = 4
-  ctx.beginPath()
-  ctx.moveTo(w / 2, tableY)
-  ctx.lineTo(w / 2, tableY + tableH)
-  ctx.stroke()
-
-  const toX = (x: number) => tableX + ((x + 0.8) / 1.6) * tableW
-  const toY = (y: number) => tableY + ((0.45 - y) / 0.9) * tableH
-
-  ctx.fillStyle = '#4ea1ff'
-  roundRect(ctx, toX(-0.76) - 10, toY(snap.playerY) - 46, 18, 92, 8)
-  ctx.fill()
-  ctx.fillStyle = '#ff8a3d'
-  roundRect(ctx, toX(0.76) - 8, toY(snap.rivalY) - 46, 18, 92, 8)
-  ctx.fill()
-
-  ctx.fillStyle = '#fffdf7'
-  ctx.beginPath()
-  ctx.arc(toX(snap.ball.x), toY(snap.ball.y), 12, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = '#ff8a3d'
-  ctx.lineWidth = 3
-  ctx.stroke()
-}
-
-function roundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-) {
-  ctx.beginPath()
-  ctx.moveTo(x + r, y)
-  ctx.arcTo(x + w, y, x + w, y + h, r)
-  ctx.arcTo(x + w, y + h, x, y + h, r)
-  ctx.arcTo(x, y + h, x, y, r)
-  ctx.arcTo(x, y, x + w, y, r)
-  ctx.closePath()
 }

@@ -9,9 +9,9 @@ Wii Sports–style webcam games in the browser.
 | Sport | Controls |
 | --- | --- |
 | **Sprint** | Arm pumps (or A/D) · 200 m · Solo / Same-Mac 2P / Online |
-| **Ping Pong** | Wrist up/down (or W/S) · first to 7 |
-| **Tennis** | Lean + wrist flick (or A/D + Space) · first to 4 |
-| **Adventure Run** | Lean to change lanes, arms up / Space to jump |
+| **Table Tennis** | 3D table + paddle · wrist aims (or WASD) · first to 7 |
+| **Tennis** | Wii-style 3D court · lean + swing (or A/D + Space) · first to 4 |
+| **Adventure Run** | Full-body jump / lean / duck (or Space / A-D / S) |
 
 ## Play on your Mac
 

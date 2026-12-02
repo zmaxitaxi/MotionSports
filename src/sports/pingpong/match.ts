@@ -1,147 +1,193 @@
 const DT = 1 / 60
-const TABLE_W = 1.6
-const TABLE_H = 0.9
-const PADDLE_H = 0.22
-const BALL_R = 0.035
+const TABLE_HALF_L = 1.35
+const TABLE_HALF_W = 0.76
+const TABLE_Y = 0.76
 const WIN_SCORE = 7
 
 export type PingPongSnapshot = {
-  ball: { x: number; y: number; vx: number; vy: number }
-  playerY: number
-  rivalY: number
+  ball: { x: number; y: number; z: number; vx: number; vy: number; vz: number }
+  /** Player paddle: x lateral, y height above table, z fixed near player end. */
+  player: { x: number; y: number }
+  rival: { x: number; y: number }
   score: { player: number; rival: number }
   serving: 'player' | 'rival'
   rallying: boolean
   over: boolean
   winner: 'player' | 'rival' | null
+  /** Kept for older callers / tests that used 2D paddle Y. */
+  playerY: number
+  rivalY: number
 }
 
 export function createPingPongMatch() {
-  let playerY = 0
-  let rivalY = 0
-  let ball = { x: 0, y: 0, vx: 0, vy: 0 }
+  let player = { x: 0, y: 0.18 }
+  let rival = { x: 0, y: 0.18 }
+  let ball = { x: 0, y: TABLE_Y + 0.2, z: -0.6, vx: 0, vy: 0, vz: 0 }
   let score = { player: 0, rival: 0 }
   let serving: 'player' | 'rival' = 'player'
   let rallying = false
   let over = false
   let winner: 'player' | 'rival' | null = null
-  let serveTimer = 0.6
+  let serveTimer = 0.7
+  let bounces = 0
 
-  function clampPaddle(y: number) {
-    const limit = TABLE_H / 2 - PADDLE_H / 2
-    return Math.max(-limit, Math.min(limit, y))
+  function clamp(v: number, min: number, max: number) {
+    return Math.max(min, Math.min(max, v))
   }
 
   function serve() {
-    const dir = serving === 'player' ? 1 : -1
+    const fromPlayer = serving === 'player'
     ball = {
-      x: serving === 'player' ? -0.55 : 0.55,
-      y: (serving === 'player' ? playerY : rivalY) * 0.4,
-      vx: dir * 0.95,
-      vy: (Math.random() * 2 - 1) * 0.35,
+      x: (fromPlayer ? player.x : rival.x) * 0.4,
+      y: TABLE_Y + 0.22,
+      z: fromPlayer ? -0.9 : 0.9,
+      vx: (Math.random() * 2 - 1) * 0.35,
+      vy: 0.55,
+      vz: fromPlayer ? 1.55 : -1.55,
     }
     rallying = true
     serveTimer = 0
+    bounces = 0
   }
 
+  /** Normalize -1..1 for lateral paddle. */
+  function setPlayerX(normalized: number) {
+    player.x = clamp(normalized, -1, 1) * (TABLE_HALF_W - 0.12)
+  }
+
+  /** Normalize -1..1 → paddle height / also used as legacy Y. */
   function setPlayerY(normalized: number) {
-    // -1 bottom … 1 top
-    playerY = clampPaddle(normalized * (TABLE_H / 2 - PADDLE_H / 2))
+    player.y = 0.1 + ((clamp(normalized, -1, 1) + 1) / 2) * 0.35
+  }
+
+  function setPaddle(nx: number, ny: number) {
+    setPlayerX(nx)
+    setPlayerY(ny)
+  }
+
+  function point(to: 'player' | 'rival') {
+    score[to] += 1
+    rallying = false
+    serving = to === 'player' ? 'rival' : 'player'
+    serveTimer = 0.85
+    if (score[to] >= WIN_SCORE) {
+      over = true
+      winner = to
+    }
   }
 
   function step() {
     if (over) return
+    // AI tracks ball.
+    rival.x +=
+      Math.sign(ball.x - rival.x) *
+      Math.min(1.8 * DT, Math.abs(ball.x - rival.x))
+    rival.y +=
+      Math.sign(0.18 + Math.max(0, ball.y - TABLE_Y) * 0.2 - rival.y) * 1.2 * DT
+
     if (!rallying) {
       serveTimer -= DT
       if (serveTimer <= 0) serve()
       return
     }
 
-    // Simple AI: chase ball with lag.
-    const target = ball.y
-    rivalY = clampPaddle(rivalY + Math.sign(target - rivalY) * Math.min(1.7 * DT, Math.abs(target - rivalY)))
-
+    ball.vy -= 3.6 * DT
     ball.x += ball.vx * DT
     ball.y += ball.vy * DT
+    ball.z += ball.vz * DT
 
-    if (ball.y > TABLE_H / 2 - BALL_R) {
-      ball.y = TABLE_H / 2 - BALL_R
-      ball.vy *= -1
-    } else if (ball.y < -TABLE_H / 2 + BALL_R) {
-      ball.y = -TABLE_H / 2 + BALL_R
-      ball.vy *= -1
+    // Bounce on table surface between ends.
+    if (
+      ball.y <= TABLE_Y + 0.02 &&
+      ball.vy < 0 &&
+      Math.abs(ball.x) <= TABLE_HALF_W &&
+      Math.abs(ball.z) <= TABLE_HALF_L
+    ) {
+      ball.y = TABLE_Y + 0.02
+      ball.vy = Math.abs(ball.vy) * 0.78
+      ball.vx *= 0.98
+      ball.vz *= 0.98
+      bounces += 1
     }
 
-    const hitPlayer =
-      ball.vx < 0 &&
-      ball.x - BALL_R <= -0.72 &&
-      ball.x >= -0.82 &&
-      Math.abs(ball.y - playerY) <= PADDLE_H / 2 + BALL_R
-    const hitRival =
-      ball.vx > 0 &&
-      ball.x + BALL_R >= 0.72 &&
-      ball.x <= 0.82 &&
-      Math.abs(ball.y - rivalY) <= PADDLE_H / 2 + BALL_R
-
-    if (hitPlayer) {
-      const offset = (ball.y - playerY) / (PADDLE_H / 2)
-      ball.x = -0.72 + BALL_R
-      ball.vx = Math.abs(ball.vx) * 1.05 + 0.05
-      ball.vy += offset * 0.55
-    } else if (hitRival) {
-      const offset = (ball.y - rivalY) / (PADDLE_H / 2)
-      ball.x = 0.72 - BALL_R
-      ball.vx = -Math.abs(ball.vx) * 1.05 - 0.05
-      ball.vy += offset * 0.45
+    // Net clip.
+    if (
+      Math.abs(ball.z) < 0.04 &&
+      ball.y < TABLE_Y + 0.16 &&
+      Math.abs(ball.x) < TABLE_HALF_W
+    ) {
+      ball.vz *= -0.35
+      ball.y = TABLE_Y + 0.17
     }
 
-    if (ball.x < -TABLE_W / 2) {
-      score.rival += 1
-      rallying = false
-      serving = 'rival'
-      serveTimer = 0.8
-      if (score.rival >= WIN_SCORE) {
-        over = true
-        winner = 'rival'
-      }
-    } else if (ball.x > TABLE_W / 2) {
-      score.player += 1
-      rallying = false
-      serving = 'player'
-      serveTimer = 0.8
-      if (score.player >= WIN_SCORE) {
-        over = true
-        winner = 'player'
-      }
+    const playerHit =
+      ball.vz < 0 &&
+      ball.z <= -1.05 &&
+      ball.z >= -1.4 &&
+      Math.abs(ball.x - player.x) < 0.28 &&
+      Math.abs(ball.y - (TABLE_Y + player.y)) < 0.28
+
+    const rivalHit =
+      ball.vz > 0 &&
+      ball.z >= 1.05 &&
+      ball.z <= 1.4 &&
+      Math.abs(ball.x - rival.x) < 0.3 &&
+      Math.abs(ball.y - (TABLE_Y + rival.y)) < 0.3
+
+    if (playerHit) {
+      const ox = (ball.x - player.x) / 0.28
+      ball.z = -1.05
+      ball.vz = Math.abs(ball.vz) * 0.92 + 0.35
+      ball.vx += ox * 0.9
+      ball.vy = 0.65 + player.y * 0.8
+      bounces = 0
+    } else if (rivalHit) {
+      const ox = (ball.x - rival.x) / 0.3
+      ball.z = 1.05
+      ball.vz = -Math.abs(ball.vz) * 0.9 - 0.3
+      ball.vx += ox * 0.7
+      ball.vy = 0.55
+      bounces = 0
+    }
+
+    if (ball.z < -TABLE_HALF_L - 0.35) point('rival')
+    else if (ball.z > TABLE_HALF_L + 0.35) point('player')
+    else if (ball.y < 0.1) {
+      // Floor miss near an end.
+      if (ball.z < 0) point('rival')
+      else point('player')
     }
   }
 
   function reset() {
-    playerY = 0
-    rivalY = 0
-    ball = { x: 0, y: 0, vx: 0, vy: 0 }
+    player = { x: 0, y: 0.18 }
+    rival = { x: 0, y: 0.18 }
+    ball = { x: 0, y: TABLE_Y + 0.2, z: -0.6, vx: 0, vy: 0, vz: 0 }
     score = { player: 0, rival: 0 }
     serving = 'player'
     rallying = false
     over = false
     winner = null
-    serveTimer = 0.6
+    serveTimer = 0.7
+    bounces = 0
   }
 
   function snapshot(): PingPongSnapshot {
     return {
       ball: { ...ball },
-      playerY,
-      rivalY,
+      player: { ...player },
+      rival: { ...rival },
       score: { ...score },
       serving,
       rallying,
       over,
       winner,
+      playerY: player.y,
+      rivalY: rival.y,
     }
   }
 
-  return { setPlayerY, step, reset, snapshot }
+  return { setPlayerX, setPlayerY, setPaddle, step, reset, snapshot }
 }
 
 export type PingPongMatch = ReturnType<typeof createPingPongMatch>

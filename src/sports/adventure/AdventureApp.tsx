@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
+import { playCue, unlockAudio } from '../../shared/audio'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
 import '../../shared/wii.css'
+import { AdventureScene } from './AdventureScene'
 import {
   createAdventureRun,
   type AdventureSnapshot,
@@ -10,6 +12,20 @@ import {
 } from './run'
 
 type Props = { onBack?: () => void }
+
+function shoulderMidY(frame: MotionFrame): number | null {
+  const ls = frame.joints.leftShoulder
+  const rs = frame.joints.rightShoulder
+  if (!ls || !rs || ls.confidence < 0.3 || rs.confidence < 0.3) return null
+  return (ls.position.y + rs.position.y) / 2
+}
+
+function hipMidY(frame: MotionFrame): number | null {
+  const lh = frame.joints.leftHip
+  const rh = frame.joints.rightHip
+  if (!lh || !rh || lh.confidence < 0.25 || rh.confidence < 0.25) return null
+  return (lh.position.y + rh.position.y) / 2
+}
 
 function poseLane(frame: MotionFrame): Lane | null {
   const ls = frame.joints.leftShoulder
@@ -21,31 +37,72 @@ function poseLane(frame: MotionFrame): Lane | null {
   return 0
 }
 
-function poseJump(frame: MotionFrame): boolean {
+/** Full-body jump: hips/shoulders rise quickly, or both wrists shoot up. */
+function poseJump(frame: MotionFrame, baselineY: number | null): boolean {
+  const hips = hipMidY(frame)
+  const shoulders = shoulderMidY(frame)
+  const bodyY = hips ?? shoulders
+  if (bodyY != null && baselineY != null) {
+    const lh = frame.joints.leftHip
+    const rh = frame.joints.rightHip
+    const rising =
+      (lh && -lh.velocity.y > 0.55) ||
+      (rh && -rh.velocity.y > 0.55) ||
+      (frame.joints.leftShoulder && -frame.joints.leftShoulder.velocity.y > 0.7) ||
+      (frame.joints.rightShoulder &&
+        -frame.joints.rightShoulder.velocity.y > 0.7)
+    if (rising && bodyY < baselineY - 0.05) return true
+  }
   const lw = frame.joints.leftWrist
   const rw = frame.joints.rightWrist
   if (!lw || !rw) return false
-  const bothHigh = lw.position.y < 0.42 && rw.position.y < 0.42
-  const rising = -lw.velocity.y > 0.8 || -rw.velocity.y > 0.8
+  const bothHigh = lw.position.y < 0.38 && rw.position.y < 0.38
+  const rising = -lw.velocity.y > 0.9 || -rw.velocity.y > 0.9
   return bothHigh && rising
+}
+
+function poseCrouch(frame: MotionFrame, baselineY: number | null): boolean {
+  const bodyY = hipMidY(frame) ?? shoulderMidY(frame)
+  if (bodyY == null || baselineY == null) {
+    const lw = frame.joints.leftWrist
+    const rw = frame.joints.rightWrist
+    if (!lw || !rw) return false
+    return lw.position.y > 0.72 && rw.position.y > 0.72
+  }
+  return bodyY > baselineY + 0.07
 }
 
 export function AdventureApp({ onBack }: Props) {
   const run = useRef(createAdventureRun())
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
   const [snap, setSnap] = useState<AdventureSnapshot>(run.current.snapshot())
-  const canvasRef = useRef<HTMLCanvasElement>(null)
   const lastJump = useRef(0)
+  const baselineY = useRef<number | null>(null)
+  const baselineSamples = useRef<number[]>([])
 
   const session = useMotionSession({
     autoStart: true,
     onFrame: (frame) => {
       if (phase !== 'play') return
+      const body = hipMidY(frame) ?? shoulderMidY(frame)
+      if (body != null && baselineSamples.current.length < 18) {
+        baselineSamples.current.push(body)
+        if (baselineSamples.current.length === 18) {
+          baselineY.current =
+            baselineSamples.current.reduce((a, b) => a + b, 0) / 18
+        }
+      }
       const lane = poseLane(frame)
       if (lane !== null) run.current.setLane(lane)
-      if (poseJump(frame) && performance.now() - lastJump.current > 400) {
+      const crouch = poseCrouch(frame, baselineY.current)
+      run.current.setCrouch(crouch)
+      if (
+        !crouch &&
+        poseJump(frame, baselineY.current) &&
+        performance.now() - lastJump.current > 450
+      ) {
         lastJump.current = performance.now()
-        run.current.jump()
+        if (run.current.jump()) playCue('stride')
       }
     },
   })
@@ -55,19 +112,31 @@ export function AdventureApp({ onBack }: Props) {
       if (phase !== 'play') return
       if (event.key === 'a' || event.key === 'ArrowLeft') run.current.setLane(-1)
       if (event.key === 'd' || event.key === 'ArrowRight') run.current.setLane(1)
-      if (event.key === 's' || event.key === 'ArrowDown') run.current.setLane(0)
+      if (event.key === 's' || event.key === 'ArrowDown') {
+        run.current.setLane(0)
+        run.current.setCrouch(true)
+      }
+      if (event.key === 'w' || event.key === 'ArrowUp') {
+        run.current.setCrouch(false)
+      }
       if (event.code === 'Space') {
         event.preventDefault()
-        run.current.jump()
+        run.current.setCrouch(false)
+        if (run.current.jump()) playCue('stride')
+      }
+    }
+    const onUp = (event: KeyboardEvent) => {
+      if (event.key === 's' || event.key === 'ArrowDown') {
+        run.current.setCrouch(false)
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keyup', onUp)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onUp)
+    }
   }, [phase])
-
-  useEffect(() => {
-    drawTrail(canvasRef.current, snap)
-  }, [snap])
 
   useEffect(() => {
     if (phase !== 'play') return
@@ -81,9 +150,9 @@ export function AdventureApp({ onBack }: Props) {
       if (steps > 0) last += steps * (1000 / 60)
       const next = run.current.snapshot()
       setSnap(next)
-      drawTrail(canvasRef.current, next)
       if (next.over) {
         setPhase('finish')
+        playCue('finish')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -95,21 +164,27 @@ export function AdventureApp({ onBack }: Props) {
     }
   }, [phase])
 
-  const start = () => {
+  const start = async () => {
+    await unlockAudio()
+    baselineSamples.current = []
+    baselineY.current = null
     run.current.reset()
     setSnap(run.current.snapshot())
     setPhase('play')
+    playCue('go')
   }
 
   return (
     <div className="wii-shell">
-      <div className="wii-stage sport-flat">
-        <canvas ref={canvasRef} className="sport-canvas" width={960} height={540} />
+      <div className="wii-stage">
+        <div className="sprint-canvas" aria-hidden="true">
+          <AdventureScene snapshot={snap} />
+        </div>
         <div className="wii-hud">
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
             <h1>Adventure</h1>
-            <p className="wii-tagline">Jump rocks · dodge barriers</p>
+            <p className="wii-tagline">Full-body jump · lean · duck</p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
                 ← Sports Plaza
@@ -137,15 +212,16 @@ export function AdventureApp({ onBack }: Props) {
               video={session.previewVideo}
               tracking={session.tracking}
               joints={session.overlayJoints}
-              tip="Lean + arms up"
+              tip="Jump with your body"
             />
             <div className="wii-panel">
               {phase === 'ready' && (
                 <>
                   <p>
-                    Auto-run down the trail. Lean left/right to change lanes.
-                    Throw both arms up (or Space) to jump rocks. Barriers need a
-                    quick lane dodge.
+                    Use your whole body: <strong>lean</strong> to change lanes,{' '}
+                    <strong>jump</strong> (hips/shoulders up) over rocks, and{' '}
+                    <strong>duck</strong> under barriers. Keyboard: A/D lanes,
+                    Space jump, S duck.
                   </p>
                   <div className="wii-actions">
                     <button
@@ -163,7 +239,11 @@ export function AdventureApp({ onBack }: Props) {
                     >
                       Keyboard
                     </button>
-                    <button type="button" className="wii-btn wii-btn-go" onClick={start}>
+                    <button
+                      type="button"
+                      className="wii-btn wii-btn-go"
+                      onClick={() => void start()}
+                    >
                       Ready!
                     </button>
                   </div>
@@ -174,17 +254,23 @@ export function AdventureApp({ onBack }: Props) {
               )}
               {phase === 'play' && (
                 <p>
-                  Lane {snap.lane === 0 ? 'center' : snap.lane < 0 ? 'left' : 'right'}
-                  {snap.jumping ? ' · jumping!' : ''}
-                  {snap.dodging ? ' · dodge!' : ''}
+                  {snap.jumping
+                    ? 'Airborne!'
+                    : snap.crouching
+                      ? 'Ducking…'
+                      : 'Lean · jump · duck — keep moving!'}
                 </p>
               )}
               {phase === 'finish' && (
                 <>
                   <p>
-                    Trail ended at <strong>{snap.score} m</strong>. Nice run!
+                    Run over — {snap.score} m. Jump higher next time!
                   </p>
-                  <button type="button" className="wii-btn wii-btn-go" onClick={start}>
+                  <button
+                    type="button"
+                    className="wii-btn wii-btn-go"
+                    onClick={() => void start()}
+                  >
                     Play Again
                   </button>
                 </>
@@ -195,65 +281,4 @@ export function AdventureApp({ onBack }: Props) {
       </div>
     </div>
   )
-}
-
-function drawTrail(canvas: HTMLCanvasElement | null, snap: AdventureSnapshot) {
-  if (!canvas) return
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  const { width: w, height: h } = canvas
-  ctx.clearRect(0, 0, w, h)
-  const sky = ctx.createLinearGradient(0, 0, 0, h)
-  sky.addColorStop(0, '#74c7ff')
-  sky.addColorStop(0.55, '#9fd6ff')
-  sky.addColorStop(1, '#6fcf4d')
-  ctx.fillStyle = sky
-  ctx.fillRect(0, 0, w, h)
-
-  // Path
-  ctx.fillStyle = '#c2a36b'
-  ctx.beginPath()
-  ctx.moveTo(w * 0.28, h)
-  ctx.lineTo(w * 0.42, h * 0.28)
-  ctx.lineTo(w * 0.58, h * 0.28)
-  ctx.lineTo(w * 0.72, h)
-  ctx.closePath()
-  ctx.fill()
-
-  const laneX = (lane: number, z: number) => {
-    const t = Math.min(1, Math.max(0, (z + 28) / 32))
-    const mid = w * 0.5
-    const spread = w * (0.08 + t * 0.18)
-    return mid + lane * spread
-  }
-  const laneY = (z: number) => {
-    const t = Math.min(1, Math.max(0, (z + 28) / 32))
-    return h * 0.28 + t * h * 0.7
-  }
-
-  for (const obs of snap.obstacles) {
-    const x = laneX(obs.lane, obs.z)
-    const y = laneY(obs.z)
-    const scale = 0.55 + ((obs.z + 28) / 32) * 0.7
-    if (obs.kind === 'rock') {
-      ctx.fillStyle = '#6b7280'
-      ctx.beginPath()
-      ctx.ellipse(x, y, 22 * scale, 14 * scale, 0, 0, Math.PI * 2)
-      ctx.fill()
-    } else {
-      ctx.fillStyle = '#ff8a3d'
-      ctx.fillRect(x - 18 * scale, y - 34 * scale, 36 * scale, 40 * scale)
-    }
-  }
-
-  const px = laneX(snap.lane, 0)
-  const py = laneY(0) - snap.y * 55
-  ctx.fillStyle = '#4ea1ff'
-  ctx.beginPath()
-  ctx.ellipse(px, py, 22, 30, 0, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = '#f3c7a5'
-  ctx.beginPath()
-  ctx.arc(px, py - 28, 14, 0, Math.PI * 2)
-  ctx.fill()
 }
