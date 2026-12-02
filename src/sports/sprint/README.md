@@ -1,6 +1,6 @@
 # Sprint
 
-Wii Sports–flavored 100 m race. Webcam arm pumps (or **A** / **D**) drive your runner.
+Wii Sports–flavored 200 m race. Webcam arm pumps (or **A** / **D**) drive your runner.
 
 ## Play
 
@@ -16,7 +16,7 @@ Open the app → **Use webcam** → **Ready!** → pump both arms. Keyboard alwa
 | File | Role |
 | --- | --- |
 | `motion.ts` | Stride recognizer |
-| `race.ts` | 100 m simulation |
+| `race.ts` | 200 m simulation |
 | `SprintScene.tsx` / `Athlete.tsx` | Cartoon track + Mii-style runners |
 | `SprintApp.tsx` | Webcam + keyboard race flow |
 | `WebcamPreview.tsx` | Mirrored camera bubble |
