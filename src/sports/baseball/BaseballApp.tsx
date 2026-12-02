@@ -12,24 +12,82 @@ import { BaseballScene } from './BaseballScene'
 
 type Props = { onBack?: () => void; character?: MiiCharacter }
 
-/** Right-handed swing: prefer the right wrist whipping across. */
-function poseSwing(frame: MotionFrame): number | null {
-  const wrists = [
-    { joint: frame.joints.rightWrist, weight: 1.25 },
-    { joint: frame.joints.leftWrist, weight: 0.85 },
-  ]
-  let best = 0
-  for (const entry of wrists) {
-    const wrist = entry.joint
-    if (!wrist || wrist.confidence < 0.18) continue
-    const horiz = Math.abs(wrist.velocity.x)
-    const vert = Math.abs(wrist.velocity.y)
-    const speed = Math.hypot(wrist.velocity.x, wrist.velocity.y)
-    const score = Math.max(speed, horiz * 1.2, vert * 0.85) * entry.weight
-    if (score > best) best = score
+type Sample = { t: number; x: number; y: number }
+
+/**
+ * Webcam baseball swing detector.
+ * Uses both instantaneous velocity and short-window wrist travel — MediaPipe
+ * samples are sparse, so velocity-only checks miss a lot of real swings.
+ */
+function createSwingDetector() {
+  const history: Sample[] = []
+  const WINDOW_MS = 320
+  let lastSampleT = -1
+
+  function observe(frame: MotionFrame) {
+    // Only record when MediaPipe actually produced a new sample.
+    if (frame.tMs === lastSampleT) return
+    lastSampleT = frame.tMs
+    const rw = frame.joints.rightWrist
+    const lw = frame.joints.leftWrist
+    const pick =
+      rw && lw
+        ? Math.hypot(rw.velocity.x, rw.velocity.y) >=
+          Math.hypot(lw.velocity.x, lw.velocity.y)
+          ? rw
+          : lw
+        : rw || lw
+    if (!pick || pick.confidence < 0.12) return
+    history.push({ t: frame.tMs, x: pick.position.x, y: pick.position.y })
+    while (history.length > 0 && frame.tMs - history[0]!.t > WINDOW_MS) {
+      history.shift()
+    }
   }
-  if (best < 0.55) return null
-  return Math.min(1.2, 0.5 + best * 0.35)
+
+  function detect(frame: MotionFrame): number | null {
+    observe(frame)
+
+    let bestVel = 0
+    const joints = [
+      frame.joints.rightWrist,
+      frame.joints.leftWrist,
+      frame.joints.rightElbow,
+      frame.joints.leftElbow,
+    ]
+    for (const joint of joints) {
+      if (!joint || joint.confidence < 0.12) continue
+      const speed = Math.hypot(joint.velocity.x, joint.velocity.y)
+      const horiz = Math.abs(joint.velocity.x)
+      const score = Math.max(speed, horiz * 1.3)
+      if (score > bestVel) bestVel = score
+    }
+
+    let travel = 0
+    if (history.length >= 2) {
+      let minX = history[0]!.x
+      let maxX = history[0]!.x
+      let minY = history[0]!.y
+      let maxY = history[0]!.y
+      for (const sample of history) {
+        minX = Math.min(minX, sample.x)
+        maxX = Math.max(maxX, sample.x)
+        minY = Math.min(minY, sample.y)
+        maxY = Math.max(maxY, sample.y)
+      }
+      travel = Math.max(maxX - minX, maxY - minY)
+    }
+
+    // Loose thresholds for sparse webcam samples.
+    if (bestVel < 0.28 && travel < 0.055) return null
+    return Math.min(1.2, 0.55 + bestVel * 0.45 + travel * 2.5)
+  }
+
+  function reset() {
+    history.length = 0
+    lastSampleT = -1
+  }
+
+  return { detect, reset }
 }
 
 export function BaseballApp({ onBack, character }: Props) {
@@ -42,15 +100,19 @@ export function BaseballApp({ onBack, character }: Props) {
   const lastSwing = useRef(0)
   const lastPhase = useRef<string>('wait')
   const lastContacted = useRef(false)
+  const latestFrame = useRef<MotionFrame | null>(null)
+  const swingDetector = useRef(createSwingDetector())
+  const [motionHint, setMotionHint] = useState('Show your arms in frame')
 
   const trySwing = (power: number) => {
     if (phaseRef.current !== 'play') return false
-    if (performance.now() - lastSwing.current < 280) return false
+    if (performance.now() - lastSwing.current < 320) return false
     const ok = match.current.swingBat(power)
     if (ok) {
       lastSwing.current = performance.now()
       playCue('whoosh')
       setSnap(match.current.snapshot())
+      setMotionHint('Swing!')
     }
     return ok
   }
@@ -58,9 +120,9 @@ export function BaseballApp({ onBack, character }: Props) {
   const session = useMotionSession({
     autoStart: true,
     onFrame: (frame) => {
-      if (phaseRef.current !== 'play') return
-      const power = poseSwing(frame)
-      if (power) trySwing(power)
+      latestFrame.current = frame
+      // Keep detector warm even on the ready screen.
+      swingDetector.current.detect(frame)
     },
   })
 
@@ -88,6 +150,24 @@ export function BaseballApp({ onBack, character }: Props) {
     let alive = true
     const tick = (now: number) => {
       if (!alive) return
+
+      // Poll latest webcam pose every game tick (not only on sparse inference).
+      if (session.inputMode === 'camera' && latestFrame.current) {
+        const power = swingDetector.current.detect(latestFrame.current)
+        if (power) {
+          trySwing(power)
+        } else {
+          const wrist =
+            latestFrame.current.joints.rightWrist ||
+            latestFrame.current.joints.leftWrist
+          if (wrist && wrist.confidence > 0.15) {
+            setMotionHint('Arms tracked — whip across to swing')
+          } else {
+            setMotionHint('Step back — keep both arms visible')
+          }
+        }
+      }
+
       const steps = Math.min(30, Math.floor((now - last) / (1000 / 60)))
       for (let i = 0; i < steps; i += 1) match.current.step()
       if (steps > 0) last += steps * (1000 / 60)
@@ -99,7 +179,11 @@ export function BaseballApp({ onBack, character }: Props) {
       if (next.phase === 'celebrate' && lastPhase.current !== 'celebrate') {
         playCue('homeRun')
       }
-      if (next.quality === 'miss' && lastPhase.current !== next.phase && next.phase === 'flight') {
+      if (
+        next.quality === 'miss' &&
+        lastPhase.current !== next.phase &&
+        next.phase === 'flight'
+      ) {
         playCue('villager')
       }
       lastPhase.current = next.phase
@@ -119,10 +203,11 @@ export function BaseballApp({ onBack, character }: Props) {
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [phase])
+  }, [phase, session.inputMode])
 
   const start = async () => {
     await unlockAudio()
+    swingDetector.current.reset()
     match.current.reset()
     setSnap(match.current.snapshot())
     setPhase('play')
@@ -137,7 +222,7 @@ export function BaseballApp({ onBack, character }: Props) {
         : snap.phase === 'celebrate'
           ? 'Outta here!'
           : snap.phase === 'wait'
-            ? 'Get ready — you can preload a swing'
+            ? 'Get ready — whip your arms or press Space'
             : snap.message
 
   return (
@@ -168,7 +253,7 @@ export function BaseballApp({ onBack, character }: Props) {
           {phase === 'play' && snap.phase !== 'celebrate' && (
             <RoleBanner
               title="RIGHT-HANDED BATTER"
-              detail="Swing through the ball — misses sail past, hits get chased"
+              detail="Big arm whip across your body — Space works too"
               tone="bat"
             />
           )}
@@ -198,17 +283,17 @@ export function BaseballApp({ onBack, character }: Props) {
               tip={
                 session.inputMode === 'keyboard'
                   ? 'Space or K to swing'
-                  : 'Whip arms across · or Space'
+                  : motionHint
               }
             />
             <div className="wii-panel">
               {phase === 'ready' && (
                 <>
                   <p>
-                    You are always the <strong>batter</strong>. When the pitch
-                    comes in, whip your arms (or hit <strong>Space</strong> /{' '}
-                    <strong>K</strong>). Better timing = farther hit. Perfect =
-                    home run.
+                    You are the <strong>right-handed batter</strong>. When the
+                    pitch comes in, make a <strong>big side-to-side arm whip</strong>{' '}
+                    (or press Space / K). Webcam needs your arms clearly in
+                    frame.
                   </p>
                   <div className="wii-actions">
                     <button
@@ -243,6 +328,9 @@ export function BaseballApp({ onBack, character }: Props) {
                 <>
                   <p>{snap.message}</p>
                   <p className="wii-meta">{contactHint}</p>
+                  {session.inputMode === 'camera' && (
+                    <p className="wii-meta">{motionHint}</p>
+                  )}
                   <button
                     type="button"
                     className="wii-btn wii-btn-primary"
