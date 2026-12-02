@@ -1,0 +1,183 @@
+# Motion Sports — Webcam-Powered Sports Console
+
+**Your body. Your controller.**
+
+## Console experience
+
+Launch with **Bowling, Archery, and a local championship for two or three players**. The differentiator is a championship where each player calibrates to their own comfortable movement, then uses distinct physical gestures to control a bowling ball and a bow. Judges should feel the connection between their movement and the result before hearing how the tracking works.
+
+- **First play.** Enter a name, pick one of three original avatars and a dominant hand, enable the camera, and complete a short calibration. The arcade opens with Bowling, Archery, and Championship. Aim for a first playable attempt within **15–30 seconds**, excluding the initial model download. Preselect a name and avatar to speed up the demo.
+- **Play and replay.** Each sport has a short animated tutorial, a countdown, scores, and a personal best. Championship adds player handoffs, event standings, and an animated medal podium. Results offer **Play Again** or **Rematch** with the same roster.
+- **Art and sound.** Give Bowling a neon bowling alley and Archery a bright outdoor range. Use one original low-poly avatar rig with three colorways for profile selection, tutorials, and podium celebrations. Build both scenes from procedural geometry with fixed gameplay cameras. Give pin collisions, arrow impacts, strikes, and bullseyes distinctive sounds and effects.
+- **Controls and accessibility.** Keep the lane and target clear, with the score, power, and tracking status at the edges. Include a small mirrored webcam preview, visible focus, mute, and reduced-motion support. Offer keyboard play from setup and recovery. Arrow keys aim, and holding and releasing Space charges and launches through the same game logic as the webcam.
+- **Gameplay layouts.** Default to a 3D playfield with a small corner preview. Offer **Split screen** for equal space between the game and mirrored webcam, side by side on desktop and stacked on narrow screens. Offer **Hide camera** for a full 3D view. The round and calibration continue when the layout changes. Calibration uses a larger video view with a joint overlay to help players find their framing.
+
+## Architecture, stack, and calibration
+
+### Technology choices
+
+| Area | Decision |
+| --- | --- |
+| App and graphics | Keep **React 19, TypeScript, Vite, Three.js, and React Three Fiber 9**. Use one canvas and a DOM HUD. Plain Three.js is viable, but R3F lets the scene and the React setup, handoff, and results screens share one app with less lifecycle code. [React Three Fiber setup](https://r3f.docs.pmnd.rs/getting-started/introduction) |
+| Vision | Use **MediaPipe Pose Landmarker Lite** for one player at a time. Track shoulders, elbows, and wrists. Both sports can ship with this model. Try a single-hand recognizer for Archery’s open-palm release once the two-sport flow is playable. [MediaPipe Pose Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web) |
+| Physics | Use **Rapier 3D** with primitive colliders for Bowling and an analytic projectile for Archery. Pin-to-pin collisions justify a solver. Arrow flight needs one trajectory and one target-plane intersection. [Rapier JavaScript setup](https://rapier.rs/docs/user_guides/templates/getting_started_js/) |
+| State and presentation | Use a React reducer for screens, the roster, turns, and results. Keep motion and transforms in refs. Plain CSS covers the game UI, Web Audio covers cues, and LocalStorage holds completed device-local records. Zustand and Tailwind add setup for a small surface. |
+| Delivery | Build a static Vercel deployment. Serve the pinned model and the WASM files matching the locked MediaPipe package with the app. Prepare the same build on `localhost` for the venue. Camera frames and inference stay in browser memory. [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite), [Camera permissions](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) |
+
+### Module boundaries and TypeScript contract
+
+The camera adapter produces timestamped samples. The motion engine calibrates, filters, and normalizes them. Sport recognizers produce a continuous preview plus a one-shot launch. Each simulation owns its rules and physics, and emits a scored outcome. Rendering reads simulation state. The championship reducer advances turns from completed results.
+
+```text
+src/app/              Title, setup, arcade, HUD, results
+src/motion/           Camera, vision adapters, calibration, filtering, input types
+src/sports/           Bowling and Archery recognizers, simulations, scenes
+src/championship/     Roster, turns, placements, medals
+src/shared/           Keyboard input, audio, records, avatar components
+public/vision/        Pinned model and matching WASM
+tests/                Synthetic motion, game rules, championship
+```
+
+```ts
+type Side = 'left' | 'right'
+type Joint = `${Side}${'Shoulder' | 'Elbow' | 'Wrist'}`
+type Vec2 = { x: number; y: number }
+type Point = { position: Vec2; confidence: number }
+type Joints<T> = Partial<Record<Joint, T>>
+
+type PoseSample = { tMs: number; joints: Joints<Point> }
+type Calibration = {
+  dominantHand: Side
+  shoulderWidth: number
+  aimNeutral: Vec2
+  drawRange: readonly [ready: number, comfortable: number]
+  swing: { readyX: number; readyY: number; range: number; referenceSpeed: number }
+}
+type MotionFrame = {
+  tMs: number
+  tracking: 'acquiring' | 'ready' | 'lost'
+  joints: Joints<Point & { velocity: Vec2 }>
+}
+type Launch =
+  | { sport: 'bowling'; laneX: number; headingRad: number; power: number }
+  | { sport: 'archery'; aim: Vec2; power: number }
+
+type Attempt = { turnId: number; attempt: number }
+type LaunchEvent = Attempt & { tMs: number; input: Launch }
+type SportInput = { preview: Launch | null; fire: LaunchEvent | null }
+type AttemptResult = Attempt & (
+  | { sport: 'bowling'; pins: number }
+  | { sport: 'archery'; ringScore: number }
+)
+```
+
+Consume each launch and result once for its active turn and attempt. Use the same contract for live camera input, keyboard control, and synthetic tests.
+
+### Personalized motion and recovery
+
+1. **Measure the player.** Frame shoulders and wrists from the chest up, seated or standing. Collect about half a second of stable samples for the shoulder midpoint, width, and ready pose. Guide one comfortable two-handed draw and one compact underhand sweep. Measure the player’s draw range, swing range, and representative sweep speed. Prompt a retry if the samples are too noisy to establish a range.
+2. **Normalize and smooth.** Aspect-correct coordinates, mirror once, center each frame on the shoulders, and scale by the calibrated shoulder width. Apply time-based smoothing starting around a 60 ms time constant, then derive velocities from sample timestamps. Express arming and release thresholds as fractions of each player’s measured ranges and speed.
+3. **Gate uncertain input.** Start with a 0.6 confidence floor for the joints a gesture needs. Block firing while a required joint is missing. Clear arming after 150 ms without a valid sample, then require about 250 ms of valid tracking to rearm. Prompt recalibration if the player moves substantially closer or farther away. Tracking loss preserves the turn and lets a committed launch finish.
+4. **Run the loops independently.** Request video only on a click, with ideal 640×480 at 30 fps and audio disabled. Process new frames at up to about 20 Hz since MediaPipe’s web inference call is synchronous. Keep rendering on its own loop with no per-landmark React updates. Clear gesture state on pause, handoff, or input switch. Stop camera tracks when the player leaves the session or switches to keyboard. [MediaPipe web inference](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web)
+
+## Sports and championship
+
+### Bowling
+
+- **Gesture.** Start with the throwing wrist near the calibrated lower-rib height. Require a small dip, then an upward sweep across the ready height within roughly 700 ms. Require meaningful travel and speed relative to the player’s calibration. Use peak upward speed for power, lateral wrist position for launch offset, and sideways-to-upward motion for a bounded heading. Show the intended line while aiming and lock it on release. Require the wrist to reset before the next roll.
+- **Physics.** Step a lane, ball, and ten dynamic pins at 60 Hz. Use a sphere for the ball, simple upright pin colliders, and continuous collision detection on the ball. Resolve gutters before the rack. Count tipped or displaced pins when motion settles, with a four-second cap. Keep standing pins for the next delivery. Generate impact audio from collisions and celebrate actual strikes and spares. [Rapier rigid bodies](https://rapier.rs/docs/user_guides/javascript/rigid_bodies/)
+- **Scoring.** Play three frames and apply conventional strike and spare bonuses. Frames one and two end on a strike or after two deliveries. Frame three uses final-frame fill balls. Show pending bonuses on the scorecard and test a perfect score of **90**. [USBC scoring rules](https://bowl.com/keeping-score)
+
+### Archery
+
+- **Aim and draw.** Use the non-dominant wrist for aim and lateral hand separation for power. Arm after roughly 150 ms above 55% of the calibrated draw, with steady aim. Show the sight, draw strength, and a clear armed cue. Use the aim and power from immediately before release so the release motion does not drag the shot.
+- **Release.** Build the previously selected **small downward wrist follow-through** first. While armed, require a drop of roughly one quarter of the player’s comfortable sweep range within 250 ms, with the aim wrist steady. Then timebox a **15-minute open-hand prototype**. Run MediaPipe Gesture Recognizer only around the drawing wrist while the player is drawing, and require a confident fist-to-open-palm transition with valid pose tracking. Promote open-hand release only if it meets the same accuracy, latency, and false-fire checks. Keep the wrist option available and teach the selected gesture. Tracking two visible wrists is a reasonable starting point. Reading individual fingers across a webcam view adds an occlusion and latency risk that needs a live test. [MediaPipe Gesture Recognizer](https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer?tab=Web)
+- **Flight and score.** Use draw power for forward speed, aim for lateral and vertical velocity, and constant gravity. Calculate the reticle and target-plane impact from the same trajectory. Score ten concentric rings from 10 to 1, with 0 for a miss. Give each player three arrows and celebrate bullseyes. Add wind after the base sight and controls are proven.
+
+### Championship
+
+Play **Bowling → Archery**. Each player finishes their event before passing the camera, which keeps handoffs and recalibration short. Set up each player on their first turn and reuse their calibration for the second event after a quick framing check.
+
+Award **3, 2, and 1 point** for event placement. Ties share the same placement and points, with the next rank skipped. Rank the final podium by total points and share medals on a tie. Show raw event scores beside points so players can see how the standings were decided. Save each completed personal best under the player’s name on that device. Use the same sport rules in standalone and championship play.
+
+## Build schedule, parallel work, and demo
+
+Bowling, Archery, personalized camera controls, and the two-event championship form the launch target. The core integrator builds these and reviews changes to app routing, shared interfaces, and dependencies. The visual workstream owns the arcade art, avatars, and venue decoration. The two teammates develop Sprint and Boxing in parallel.
+
+| Owner | Branch | Owned implementation |
+| --- | --- | --- |
+| Core integration | `codex/core-games` | Shared motion, Bowling, Archery, championship, routing, and final integration |
+| Teammate 1 | `codex/sprint` | Sprint input, race simulation, and scene under `src/sports/sprint/` |
+| Teammate 2 | `codex/boxing` | Boxing input, opponent simulation, and scene under `src/sports/boxing/` |
+
+Once the scaffold is available on `main`, each teammate branches or creates a worktree from that commit. Develop with the shared TypeScript contracts and synthetic poses, then exercise real webcam input in a standalone preview. Keep each sport's development entry and styles in its own directory. Bring each tested sport into arcade routing in a small integration PR, then smoke-test Bowling → Archery → podium. [Git worktrees](https://git-scm.com/docs/git-worktree)
+
+| Elapsed | Checkpoint |
+| --- | --- |
+| **0:00–0:20** | Scaffold, lock dependencies, stage model files, establish types, and check Vercel access. |
+| **0:20–0:55** | Get a real camera sample through calibration and make a live swing launch a virtual ball. Test ten swings and a tracking interruption. |
+| **0:55–1:45** | Complete Bowling collisions, rack resets, three-frame scoring, sound, and keyboard play. Verify a known strike and spare early with fixed launch inputs. |
+| **1:45–2:30** | Complete Archery’s two-handed wrist controls, three-shot round, impact reticle, scoring, and keyboard play. |
+| **2:30–3:15** | Integrate profiles, both sports, two- and three-player championship turns, records, and the podium. Deploy the first full flow. |
+| **3:15–4:15** | Playtest onboarding, tune motion, and polish game feedback. Attempt open-hand release after both core sports pass a live smoke test. Review each teammate's standalone sport and merge it if the release buffer still fits. |
+| **4:15–5:00** | Freeze features. Run the release checks, rehearse on the actual laptop, verify HTTPS and offline localhost, and capture the backup clip. If introductions shorten the session, move the freeze earlier and protect at least 30 minutes for integration, playtesting, and rehearsal. |
+
+### Sprint teammate plan
+
+**Deliverable.** A playable 100 m race with two computer runners, seated and standing controls, position, elapsed time, speed, and a personal best. Use a fixed track camera and the shared athlete visuals.
+
+1. Build `motion.ts` against `MotionFrame` and `Calibration`. Recognize a purposeful upward wrist movement as `{ side, tMs }`. Require left/right alternation, a comfortable movement threshold relative to calibration, and roughly 120–650 ms between strides. Debounce each wrist and clear partial gestures on tracking loss. Route alternating **A/D** key presses through the same stride signal and ignore OS repeats.
+2. Build `race.ts` with a fixed 60 Hz step. Smooth cadence over recent strides, ease speed toward its cadence-based target, and decay speed when strides stop. Give opponents deterministic pace curves. Finish at 100 m, place runners by actual finish time, and freeze each completed time. Record the lowest completed player time when the event joins the arcade.
+3. Build `SprintScene.tsx` and a standalone preview. Show a short countdown, the runners, position, time, speed, and a finish result. Exercise the keyboard flow before tuning the webcam controls.
+
+**Review gate.** A seated user can finish with small movements. Same-side repeats, jitter, and a tracking interruption produce no extra strides. A repeated synthetic race at 15 and 20 Hz yields the same placement with a comparable finish time. Add Sprint as an individual event first. Consider championship placement after the two-event championship passes regression testing.
+
+### Boxing teammate plan
+
+**Deliverable.** One short arcade round against a computer-controlled athlete, with visible health, opponent windups, and a win, loss, or draw. Use compact air gestures in place and the shared athlete visuals.
+
+1. Build `motion.ts` against `MotionFrame` and `Calibration`. Map a short wrist movement from a neutral pose to one virtual punch, two steady raised wrists to guard, and a brief shoulder tilt to dodge. Scale travel and speed to the player and require a return to neutral before recognizing another action. Clear pending actions when tracking drops. Map **Space** to virtual punch, **Shift** to guard, and arrow keys to dodge through the same action contract.
+2. Build `match.ts` with a fixed-step clock, bounded health, and a seeded opponent pattern. Give each opponent action a visible windup and recovery. Resolve guard and dodge before applying score or damage. End on zero health or after 30 seconds and freeze the result.
+3. Build `BoxingScene.tsx` and a standalone preview. Use a fixed ring camera and communicate actions through poses, color and sound. Finish one opponent and one round before adding difficulty or extra rounds.
+
+**Review gate.** A keyboard player and a webcam player can each finish a round. Holding a gesture produces one action, tracking loss produces zero actions, and guard and dodge change the simulation's outcome. Test both timeout and zero health. Add Boxing as an individual event once the shared arcade and championship are stable.
+
+### Enhancements and cut order
+
+- **Instant Replay.** Buffer up to four seconds of skeletal landmarks and simulation transforms in memory. Save the last strike or bullseye highlight for slow-motion playback from the result screen, then discard it when the player leaves the session.
+- **Commentary.** Trigger short prewritten lines from actual gameplay events, with optional local speech and a cooldown. Pursue online play after the local championship is complete.
+
+If time slips, defer commentary and replay, then keep unverified teammate sports in their standalone previews. Drop open-hand tracking if it misses its timebox or live checks. Simplify particles, camera animation, and avatar detail before removing gameplay feedback. Protect Bowling, Archery, personalized controls, the local championship, and the demo buffer.
+
+### Two-minute live demo
+
+| Time | What the audience sees |
+| --- | --- |
+| **0:00–0:10** | “Remember Wii Sports? What if you didn’t need the Wii?” Open Motion Sports. |
+| **0:10–0:35** | Invite a judge to choose an avatar and calibrate with the model already loaded. |
+| **0:35–1:00** | The judge bowls. Let the ball path and pin impact show what the swing did. |
+| **1:00–1:25** | Switch to Archery using the same profile. Show aiming, drawing, and releasing one arrow. |
+| **1:25–2:00** | Show the podium from a completed rehearsal championship. Explain local vision, per-player calibration, and the two physics systems after the audience has played. |
+
+Record a short backup clip of the virtual game view, HUD, audio, and podium with the webcam preview hidden. Rehearse switching to the clip or the prepared localhost build if the venue camera or network fails.
+
+## Verification and release criteria
+
+### Gesture recognition and camera recovery
+
+Use Vitest with timestamped synthetic frames at 15 and 20 Hz. Cover both dominant hands, different reach and swing ranges, jitter, repeated motion, occlusion, stale frames, and reacquisition. Test that a different person entering the camera view during handoff cannot launch until the next player confirms readiness.
+
+On the judging laptop, have three people try ten rolls and ten arrows each, including seated play and a left-handed profile. Require **at least nine single launches out of ten per person per sport** and **zero launches during a 30-second idle and occlusion check**. Verify permission denied, unavailable camera, and retry. Finish a match through keyboard fallback.
+
+### Physics, scoring, and championship
+
+Test known ball paths, gutters, real pin cascades, rack persistence, and all third-frame fill-ball cases. Test arrow power, ring boundaries, misses, and exactly three scored arrows. Complete a two-player and a three-player championship through the podium, including a tie, rematch, and record reload.
+
+### Onboarding, performance, and delivery
+
+- Time three first-time players from title to first launch, excluding only the measured initial model download. Target **30 seconds or less** and record whether each person can finish a round using the on-screen tutorial alone.
+- Switch between corner, split, and hidden views during both sports. Verify the 3D view and webcam share space evenly in split mode and that the score and attempt continue through the change.
+- Aim for **60 FPS**. Use **45 median FPS** and **under 150 ms at the 95th percentile from a qualifying camera sample to its visible response** as demo-laptop release checks. Measure during both sports. If performance slips, reduce pixel ratio and effects, then try a 15 Hz inference cap and rerun gesture tests.
+- Run `npm ci`, `npm test`, and `npm run build`. Verify the Vercel HTTPS page in a fresh Chrome profile and the built app on localhost with Wi-Fi off. Check that completed scores are the only gameplay data persisted and that the backup clip contains only the virtual view.
+
+Use desktop Chrome on the judging laptop as the primary target. The timings and accuracy numbers are acceptance targets to measure during implementation.
