@@ -5,9 +5,11 @@ const DT = 1 / 60
 const MAX_SPEED = 14.5
 const SPEED_PER_CADENCE = 4.35
 const ACCEL = 9.5
-const DECEL = 6.2
+/** Hard brake when strides stop — must keep moving to keep speed. */
+const DECEL = 28
 const DEFAULT_CADENCE = 2.35
-const COAST_MS = 850
+/** Drop target speed almost immediately after the last stride. */
+const COAST_MS = 260
 const PLACE_TIE_MS = 10
 
 export type RaceMode = 'solo' | 'versus'
@@ -277,7 +279,7 @@ export function createSprintRace(options: SprintRaceOptions = {}) {
     refreshHumanTarget(who)
     runner.speed = Math.min(
       MAX_SPEED,
-      Math.max(runner.speed, runner.targetSpeed * 0.72) + 1.35,
+      Math.max(runner.speed, runner.targetSpeed * 0.7) + 0.85,
     )
   }
 

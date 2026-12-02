@@ -212,17 +212,23 @@ describe('createSprintRace', () => {
     expect(finalSnap.place).toBeLessThanOrEqual(3)
   })
 
-  it('coasts and slows after 700 ms without a stride', () => {
+  it('loses speed quickly when strides stop', () => {
     const race = createSprintRace()
     race.start()
     race.acceptStride({ side: 'left', tMs: 0 })
-    for (let i = 0; i < 30; i += 1) race.step()
+    race.acceptStride({ side: 'right', tMs: 180 })
+    for (let i = 0; i < 12; i += 1) race.step()
     const moving = race.snapshot().runners[0]!
     expect(moving.speed).toBeGreaterThan(1)
 
-    for (let i = 0; i < 60; i += 1) race.step()
+    // ~350 ms with no stride — target already 0 and hard brake engaged.
+    for (let i = 0; i < 21; i += 1) race.step()
     const coasting = race.snapshot().runners[0]!
-    expect(coasting.speed).toBeLessThan(moving.speed)
+    expect(coasting.speed).toBeLessThan(moving.speed * 0.45)
+
+    // Another ~250 ms — nearly stopped so you must keep striding.
+    for (let i = 0; i < 15; i += 1) race.step()
+    expect(race.snapshot().runners[0]!.speed).toBeLessThan(0.75)
   })
 
   it('ranks by finish time after the player crosses', () => {
