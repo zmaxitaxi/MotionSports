@@ -48,6 +48,8 @@ Use **`cursor/motion-sports-arcade-fdc2`** as the shared working branch for this
 
 ## Bowling, Archery, and championship
 
+[Play the core game on Vercel](https://motion-sports-ebon.vercel.app/)
+
 The `codex/core-games` workspace build contains Bowling, Archery, and the local championship. This work is pending integration with the Sports Plaza build.
 
 - **Bowling.** Aim during the 10-second countdown before each roll. Match your hand to the outline and hold. Swing back until the backswing loads, then swing forward and up. The measured forward swing speed drives ball speed.
