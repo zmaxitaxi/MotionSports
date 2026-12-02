@@ -45,8 +45,10 @@ describe('tennis', () => {
 describe('soccer penalties', () => {
   it('registers a kick and resolves a shot', () => {
     const match = createSoccerMatch()
-    match.setAim(0.2)
-    expect(match.kick(1)).toBe(true)
+    match.setAim(0.2, 'right')
+    expect(match.kick(1, 'right')).toBe(true)
+    expect(match.snapshot().kickSide).toBe('right')
+    expect(match.snapshot().kickAmount).toBeGreaterThan(0)
     for (let i = 0; i < 60 * 3; i += 1) match.step()
     const snap = match.snapshot()
     expect(
@@ -59,11 +61,27 @@ describe('soccer penalties', () => {
     ).toBe(true)
   })
 
+  it('saves with hand dive reach', () => {
+    const match = createSoccerMatch()
+    // Exhaust player kicks into the keeper stage.
+    for (let r = 0; r < 5; r += 1) {
+      if (match.snapshot().phase === 'aim') {
+        match.setAim(0)
+        match.kick(1)
+      }
+      for (let i = 0; i < 200; i += 1) match.step()
+    }
+    expect(match.snapshot().soloStage).toBe('youKeep')
+    match.setDive(0.1, 0.8)
+    expect(match.snapshot().diveY).toBeGreaterThan(0.5)
+    expect(match.snapshot().reach).toBeGreaterThan(0.4)
+  })
+
   it('supports two-player alternating kickers', () => {
     const match = createSoccerMatch({ twoPlayer: true })
     expect(match.snapshot().twoPlayer).toBe(true)
-    match.setAim(-0.3)
-    match.kick(1)
+    match.setAim(-0.3, 'left')
+    match.kick(1, 'left')
     for (let i = 0; i < 120; i += 1) match.step()
     // After result settles, kicker should eventually flip or stay playable.
     expect(match.snapshot().kicksLeft.player).toBeLessThan(5)

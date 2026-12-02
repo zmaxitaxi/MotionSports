@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
+import { TennisBall } from '../../shared/balls'
 import { Mii } from '../../shared/Mii'
 import type { TennisSnapshot } from './match'
 
@@ -82,18 +83,7 @@ function Ball({ snap }: { snap: TennisSnapshot }) {
   const x = snap.ball.x * 3.6
   const z = snap.ball.z * 8.5
   const y = 0.35 + snap.ball.y * 1.4
-  return (
-    <group position={[x, y, z]}>
-      <mesh castShadow>
-        <sphereGeometry args={[0.14, 16, 16]} />
-        <meshStandardMaterial color="#ffe566" />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -y + 0.02, 0]}>
-        <circleGeometry args={[0.16, 12]} />
-        <meshBasicMaterial color="#000" transparent opacity={0.2} />
-      </mesh>
-    </group>
-  )
+  return <TennisBall position={[x, y, z]} radius={0.14} />
 }
 
 function Players({ snap }: { snap: TennisSnapshot }) {
@@ -107,6 +97,7 @@ function Players({ snap }: { snap: TennisSnapshot }) {
       <Mii
         color="#3b82f6"
         accent="#1d4ed8"
+        gear="racket"
         position={[snap.playerX * 3.4, 0, -7.2]}
         rotationY={0}
         swing={snap.swingCooldown > 0 ? swing : 0}
@@ -116,6 +107,7 @@ function Players({ snap }: { snap: TennisSnapshot }) {
         color="#ef5b4d"
         accent="#c2410c"
         skin="#efd0b5"
+        gear="racket"
         position={[snap.rivalX * 3.4, 0, 7.2]}
         rotationY={Math.PI}
         movePhase={phase.current * 0.9 + 1}

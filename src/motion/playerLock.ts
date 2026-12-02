@@ -19,6 +19,13 @@ export type BoundPlayers = {
   overlay: OverlayJoint[]
 }
 
+/** P1 claims on the left half of the mirrored preview; P2 on the right. */
+export const CLAIM_ZONE = {
+  p1MaxX: 0.46,
+  p2MinX: 0.54,
+  minSeparation: 0.18,
+} as const
+
 function shoulderMid(frame: MotionFrame): { x: number; y: number } | null {
   const ls = frame.joints.leftShoulder
   const rs = frame.joints.rightShoulder
@@ -39,17 +46,21 @@ function shoulderWidth(frame: MotionFrame): number {
   )
 }
 
-/** True when either wrist is clearly raised above the shoulders (Kinect-style claim). */
+/** True when either wrist is clearly raised above the shoulders. */
 export function handIsRaised(frame: MotionFrame): boolean {
   const mid = shoulderMid(frame)
   if (!mid) return false
   const wrists = [frame.joints.leftWrist, frame.joints.rightWrist]
   for (const wrist of wrists) {
-    if (!wrist || wrist.confidence < 0.3) continue
+    if (!wrist || wrist.confidence < 0.35) continue
     // Screen y grows downward — raised hand has smaller y than shoulders.
-    if (wrist.position.y < mid.y - 0.12) return true
+    if (wrist.position.y < mid.y - 0.16) return true
   }
   return false
+}
+
+export function handIsLowered(frame: MotionFrame): boolean {
+  return !handIsRaised(frame)
 }
 
 /**
@@ -59,8 +70,8 @@ export function handIsRaised(frame: MotionFrame): boolean {
 export function relativeLean(frame: MotionFrame, lock: LockedSlot): number {
   const mid = shoulderMid(frame)
   if (!mid) return 0
-  const span = Math.max(0.12, lock.shoulderWidth * 1.8)
-  return Math.max(-1, Math.min(1, ((mid.x - lock.homeX) / span) * 1.35))
+  const span = Math.max(0.14, lock.shoulderWidth * 2.1)
+  return Math.max(-1, Math.min(1, ((mid.x - lock.homeX) / span) * 1.5))
 }
 
 export function createPlayerLocker() {
@@ -96,90 +107,149 @@ export function createPlayerLocker() {
   }
 
   /**
-   * Match live detections to locked identities by nearest last position
-   * (not raw left/right sort), then tag overlays with the locked slot.
+   * Match live detections to locked identities by nearest last/home position.
+   * Never assigns the same detection to both slots.
    */
   function bind(result: MultiPoseResult): BoundPlayers {
-    const available = [...result.players]
+    const available = result.players.map((pose, index) => ({ pose, index }))
     const bound: Array<PlayerPose | null> = [null, null]
+    const used = new Set<number>()
 
+    // Score every lock×pose pair, assign greedily best-first to avoid swaps.
+    const pairs: Array<{ slot: 0 | 1; index: number; score: number }> = []
     for (const slot of [0, 1] as const) {
       const lock = locks[slot]
-      if (!lock || available.length === 0) continue
-
-      let bestIndex = 0
-      let bestScore = Number.POSITIVE_INFINITY
-      for (let i = 0; i < available.length; i += 1) {
-        const pose = available[i]!
+      if (!lock) continue
+      for (const { pose, index } of available) {
         const mid = shoulderMid(pose.frame) ?? {
           x: pose.centerX,
           y: 0.45,
         }
         const dx = mid.x - lock.lastX
         const dy = mid.y - lock.lastY
-        const dist = dx * dx + dy * dy * 0.35
-        // Soft preference to stay near home so players don't swap when crossing.
-        const homePull = (mid.x - lock.homeX) ** 2 * 0.25
-        const score = dist + homePull
-        if (score < bestScore) {
-          bestScore = score
-          bestIndex = i
-        }
+        const dist = dx * dx + dy * dy * 0.4
+        const homePull = (mid.x - lock.homeX) ** 2 * 0.55
+        pairs.push({ slot, index, score: dist + homePull })
       }
+    }
+    pairs.sort((a, b) => a.score - b.score)
 
-      // Reject absurd snaps (other person across the room).
-      if (bestScore > 0.22 && available.length > 1) {
-        // Still take nearest — better than dropping input entirely.
+    const slotTaken = new Set<number>()
+    for (const pair of pairs) {
+      if (used.has(pair.index) || slotTaken.has(pair.slot)) continue
+      // Hard reject if absurdly far from home while another pose exists.
+      const lock = locks[pair.slot]!
+      const pose = result.players[pair.index]!
+      const mid = shoulderMid(pose.frame) ?? { x: pose.centerX, y: 0.45 }
+      const homeDist = Math.abs(mid.x - lock.homeX)
+      if (homeDist > 0.38 && result.players.length >= 2 && pair.score > 0.16) {
+        continue
       }
-
-      const chosen = available.splice(bestIndex, 1)[0]!
-      const mid = shoulderMid(chosen.frame) ?? {
-        x: chosen.centerX,
-        y: 0.45,
-      }
-      // Smooth tracking so brief glitches don't flip identity.
-      lock.lastX = lock.lastX * 0.72 + mid.x * 0.28
-      lock.lastY = lock.lastY * 0.72 + mid.y * 0.28
-
-      const taggedOverlay = chosen.overlay.map((joint) => ({
+      used.add(pair.index)
+      slotTaken.add(pair.slot)
+      lock.lastX = lock.lastX * 0.65 + mid.x * 0.35
+      lock.lastY = lock.lastY * 0.65 + mid.y * 0.35
+      const taggedOverlay = pose.overlay.map((joint) => ({
         ...joint,
-        player: slot,
+        player: pair.slot,
       }))
-      bound[slot] = {
-        ...chosen,
+      bound[pair.slot] = {
+        ...pose,
         overlay: taggedOverlay,
-        frame: chosen.frame,
       }
     }
 
-    const overlay = [
-      ...(bound[0]?.overlay ?? []),
-      ...(bound[1]?.overlay ?? []),
-    ]
-
-    return { p1: bound[0], p2: bound[1], overlay }
+    return {
+      p1: bound[0],
+      p2: bound[1],
+      overlay: [...(bound[0]?.overlay ?? []), ...(bound[1]?.overlay ?? [])],
+    }
   }
 
   /**
-   * During claim, pick the person currently raising a hand who is not
-   * already locked as the other slot.
+   * Zone + raised-hand claim.
+   * P1 must stand in the left half; P2 in the right half.
+   * P2 cannot be near P1's locked position.
    */
-  function findRaisedHand(result: MultiPoseResult, forSlot: 0 | 1): PlayerPose | null {
+  function findRaisedHand(
+    result: MultiPoseResult,
+    forSlot: 0 | 1,
+  ): { pose: PlayerPose; reason?: string } | null {
     const other = locks[forSlot === 0 ? 1 : 0]
+
+    // Need two bodies visible before locking the second player.
+    if (forSlot === 1 && result.count < 2) {
+      return null
+    }
+
     const candidates = result.players.filter((pose) => {
       if (!handIsRaised(pose.frame)) return false
-      if (!other) return true
       const mid = shoulderMid(pose.frame) ?? { x: pose.centerX, y: 0.45 }
-      const dist = Math.hypot(mid.x - other.lastX, mid.y - other.lastY)
-      return dist > 0.12
+      if (forSlot === 0 && mid.x > CLAIM_ZONE.p1MaxX) return false
+      if (forSlot === 1 && mid.x < CLAIM_ZONE.p2MinX) return false
+      if (other) {
+        const dist = Math.hypot(mid.x - other.homeX, mid.y - other.homeY)
+        if (dist < CLAIM_ZONE.minSeparation) return false
+      }
+      return true
     })
+
     if (candidates.length === 0) return null
-    // Prefer the most centered raised candidate for that claim step.
-    candidates.sort((a, b) => Math.abs(a.centerX - 0.5) - Math.abs(b.centerX - 0.5))
-    return candidates[0] ?? null
+
+    // Prefer the person deepest in their zone (leftmost for P1, rightmost for P2).
+    candidates.sort((a, b) =>
+      forSlot === 0 ? a.centerX - b.centerX : b.centerX - a.centerX,
+    )
+    return { pose: candidates[0]! }
   }
 
-  return { claim, clear, get, bothReady, bind, findRaisedHand }
+  function claimStatus(
+    result: MultiPoseResult,
+    forSlot: 0 | 1,
+  ): string {
+    if (result.count === 0) return 'Step into the camera so we can see you.'
+    if (forSlot === 1 && result.count < 2) {
+      return 'Both people need to be in frame. P1 stay left; P2 stand on the right.'
+    }
+    const inZone = result.players.filter((pose) => {
+      const mid = shoulderMid(pose.frame) ?? { x: pose.centerX, y: 0.45 }
+      return forSlot === 0
+        ? mid.x <= CLAIM_ZONE.p1MaxX
+        : mid.x >= CLAIM_ZONE.p2MinX
+    })
+    if (inZone.length === 0) {
+      return forSlot === 0
+        ? 'P1: stand on the LEFT side of the camera view.'
+        : 'P2: stand on the RIGHT side of the camera view.'
+    }
+    const raised = inZone.some((pose) => handIsRaised(pose.frame))
+    if (!raised) {
+      return forSlot === 0
+        ? 'P1 (left): raise one hand high above your head.'
+        : 'P2 (right): raise one hand high — P1 keep your hand down.'
+    }
+    if (forSlot === 1 && locks[0]) {
+      const onlyP1Raising = result.players.every((pose) => {
+        const mid = shoulderMid(pose.frame) ?? { x: pose.centerX, y: 0.45 }
+        if (!handIsRaised(pose.frame)) return true
+        return Math.hypot(mid.x - locks[0]!.homeX, mid.y - locks[0]!.homeY) < 0.14
+      })
+      if (onlyP1Raising) {
+        return 'That’s still P1. P1 lower your hand — only P2 on the right should raise.'
+      }
+    }
+    return 'Hold your hand up…'
+  }
+
+  return {
+    claim,
+    clear,
+    get,
+    bothReady,
+    bind,
+    findRaisedHand,
+    claimStatus,
+  }
 }
 
 export type PlayerLocker = ReturnType<typeof createPlayerLocker>
