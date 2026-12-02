@@ -15,28 +15,38 @@ type Props = { onBack?: () => void; character?: MiiCharacter }
 type Sample = { t: number; x: number; y: number }
 
 /**
- * Deliberate webcam swing only: needs a clear horizontal whip.
- * Idle fidgeting / pitch-release jitters should not count.
+ * Webcam preview is mirrored (selfie view). Pose joints are already mirrored
+ * in X to match that preview, so the player's RIGHT hand sits on the RIGHT
+ * side of the frame — use that hand for a right-handed batter.
+ */
+function batHand(frame: MotionFrame) {
+  const rw = frame.joints.rightWrist
+  const lw = frame.joints.leftWrist
+  // Mirrored selfie: the batter's right hand is the wrist farther to the
+  // right on screen — don't trust MediaPipe L/R labels alone.
+  if (rw && lw && rw.confidence >= 0.2 && lw.confidence >= 0.2) {
+    return rw.position.x >= lw.position.x ? rw : lw
+  }
+  if (rw && rw.confidence >= 0.2) return rw
+  if (lw && lw.confidence >= 0.2) return lw
+  return null
+}
+
+/**
+ * Deliberate right-handed webcam swing only.
+ * Needs a clear right→left whip (mirrored selfie coords).
  */
 function createSwingDetector() {
   const history: Sample[] = []
-  const WINDOW_MS = 260
+  const WINDOW_MS = 280
   let lastSampleT = -1
 
   function observe(frame: MotionFrame) {
     if (frame.tMs === lastSampleT) return
     lastSampleT = frame.tMs
-    const rw = frame.joints.rightWrist
-    const lw = frame.joints.leftWrist
-    const pick =
-      rw && lw
-        ? Math.hypot(rw.velocity.x, rw.velocity.y) >=
-          Math.hypot(lw.velocity.x, lw.velocity.y)
-          ? rw
-          : lw
-        : rw || lw
-    if (!pick || pick.confidence < 0.2) return
-    history.push({ t: frame.tMs, x: pick.position.x, y: pick.position.y })
+    const hand = batHand(frame)
+    if (!hand) return
+    history.push({ t: frame.tMs, x: hand.position.x, y: hand.position.y })
     while (history.length > 0 && frame.tMs - history[0]!.t > WINDOW_MS) {
       history.shift()
     }
@@ -45,17 +55,24 @@ function createSwingDetector() {
   function detect(frame: MotionFrame): number | null {
     observe(frame)
 
-    let bestHoriz = 0
-    let bestSpeed = 0
-    for (const joint of [frame.joints.rightWrist, frame.joints.leftWrist]) {
-      if (!joint || joint.confidence < 0.2) continue
-      const horiz = Math.abs(joint.velocity.x)
-      const speed = Math.hypot(joint.velocity.x, joint.velocity.y)
-      if (horiz > bestHoriz) bestHoriz = horiz
-      if (speed > bestSpeed) bestSpeed = speed
-    }
+    const hand = batHand(frame)
+    if (!hand) return null
+    const elbow =
+      hand === frame.joints.rightWrist
+        ? frame.joints.rightElbow
+        : hand === frame.joints.leftWrist
+          ? frame.joints.leftElbow
+          : frame.joints.rightElbow
+
+    // Righty cut in mirrored space: negative X velocity (right → left).
+    const handVx = hand.velocity.x
+    const handSpeed = Math.hypot(hand.velocity.x, hand.velocity.y)
+    const elbowVx = elbow && elbow.confidence >= 0.2 ? elbow.velocity.x : 0
+    const slash = Math.min(handVx, elbowVx) // more negative = stronger righty slash
+    const horiz = Math.max(Math.abs(handVx), Math.abs(elbowVx) * 0.85)
 
     let travelX = 0
+    let deltaX = 0
     if (history.length >= 3) {
       let minX = history[0]!.x
       let maxX = history[0]!.x
@@ -64,13 +81,13 @@ function createSwingDetector() {
         maxX = Math.max(maxX, sample.x)
       }
       travelX = maxX - minX
+      deltaX = history[history.length - 1]!.x - history[0]!.x
     }
 
-    // Require a real side-to-side cut: travel AND some speed.
-    // (Previously OR + low bars → auto-swing on tiny motion at pitch release.)
-    if (travelX < 0.14 || bestHoriz < 0.85) return null
-    if (bestSpeed < 0.95) return null
-    return Math.min(1.2, 0.7 + bestHoriz * 0.25 + travelX * 1.4)
+    // Must be a real right-handed cut: travel + speed + right→left direction.
+    if (travelX < 0.12 || horiz < 0.75 || handSpeed < 0.85) return null
+    if (slash > -0.35 && deltaX > -0.06) return null
+    return Math.min(1.2, 0.7 + horiz * 0.22 + travelX * 1.35)
   }
 
   function reset() {
@@ -151,16 +168,16 @@ export function BaseballApp({ onBack, character }: Props) {
         const live = match.current.snapshot()
         if (live.phase === 'wait') {
           swingDetector.current.reset()
-          setMotionHint('Wait for the pitch, then whip across')
+          setMotionHint('Ready on your right — whip right → left')
         } else if (live.phase === 'pitch' && live.ballT >= 0.4 && live.ballT <= 1.05) {
           const power = swingDetector.current.detect(latestFrame.current)
           if (power) trySwing(power, true)
-          else setMotionHint('Pitch in — big side-to-side whip')
+          else setMotionHint('Pitch in — right-hand whip across')
         } else if (live.phase === 'pitch' && live.ballT < 0.4) {
           swingDetector.current.reset()
-          setMotionHint('Ball on the way… get ready')
+          setMotionHint('Ball on the way… bat hand on your right')
         } else {
-          setMotionHint('Arms tracked')
+          setMotionHint('Right hand tracked (mirrored)')
         }
       }
 
@@ -249,7 +266,7 @@ export function BaseballApp({ onBack, character }: Props) {
           {phase === 'play' && snap.phase !== 'celebrate' && (
             <RoleBanner
               title="RIGHT-HANDED BATTER"
-              detail="Big arm whip across your body — Space works too"
+              detail="Mirrored cam: swing your RIGHT hand across — Space works too"
               tone="bat"
             />
           )}
@@ -286,9 +303,11 @@ export function BaseballApp({ onBack, character }: Props) {
               {phase === 'ready' && (
                 <>
                   <p>
-                    You are the <strong>right-handed batter</strong>. When the
-                    pitch comes in, make a <strong>big side-to-side arm whip</strong>{' '}
-                    (or press Space / K). Webcam needs your arms clearly in
+                    You are the <strong>right-handed batter</strong>. The webcam
+                    is mirrored like a mirror — hold the bat on your{' '}
+                    <strong>right</strong> and whip <strong>right → left</strong>{' '}
+                    when the pitch comes in (or press Space / K). Keep your arms
+                    clearly in
                     frame.
                   </p>
                   <div className="wii-actions">
