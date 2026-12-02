@@ -37,11 +37,14 @@ const tutorial: Record<Sport, string[]> = {
 
 type InputMode = 'camera' | 'keyboard'
 type Page = 'title' | 'profile' | 'arcade' | 'roster' | 'match' | 'ported-game' | 'human-tetris' | 'boxing' | 'baseball'
-function entrySport(): 'baseball' | 'boxing' | null {
+type DirectSport = 'baseball' | 'boxing' | 'human-tetris'
+
+function entrySport(): DirectSport | null {
   if (typeof window === 'undefined') return null
   const sport = new URLSearchParams(window.location.search).get('sport')
-  return sport === 'baseball' || sport === 'boxing' ? sport : null
+  return sport === 'baseball' || sport === 'boxing' || sport === 'human-tetris' ? sport : null
 }
+
 type Target = { kind: 'arcade' } | { kind: 'turn'; id: number } | { kind: 'resume' }
 type Setup = { player: Player; target: Target; progress: number }
 type Pending = Setup & { engine: ReturnType<typeof createCalibration> }
@@ -261,7 +264,10 @@ export default function App() {
     event.preventDefault()
     const person = { ...player, name: player.name.trim() || 'Player 1' }
     setPlayer(person)
-    if (mode === 'camera') calibrate(person, { kind: 'arcade' })
+    if (mode === 'camera' && pendingEntry.current === 'human-tetris') {
+      enterArcade()
+      startCamera(undefined, false)
+    } else if (mode === 'camera') calibrate(person, { kind: 'arcade' })
     else enterArcade()
   }
 
@@ -324,7 +330,7 @@ export default function App() {
 
   return <ConsoleFrame onHome={home} cameraStatus={cameraStatus} muted={muted} immersive={playing || page === 'ported-game' || !!Venue} showHeader={page !== 'human-tetris'}
     onToggleMute={() => { unlockAudio(); muteAudio(!muted); setMuted(!muted) }}>
-    {page === 'title' && <TitleScreen initialMode={entry ?? undefined} onStart={() => openProfile('camera')} onKeyboard={() => openProfile('keyboard')} />}
+    {page === 'title' && <TitleScreen onStart={() => openProfile('camera')} onKeyboard={() => openProfile('keyboard')} initialMode={entry ?? undefined} />}
     {page === 'profile' && !setup && <main className="screen-panel profile-panel">
       <h1 className="screen-heading">Choose your player</h1>
       <form onSubmit={confirmProfile}>

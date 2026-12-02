@@ -12,6 +12,22 @@
     {
       "source": "/core/",
       "destination": "/core/index.html"
+    },
+    {
+      "source": "/src/sports/sprint/dev",
+      "destination": "/src/sports/sprint/dev/index.html"
+    },
+    {
+      "source": "/src/sports/sprint/dev/",
+      "destination": "/src/sports/sprint/dev/index.html"
+    },
+    {
+      "source": "/src/sports/boxing/dev",
+      "destination": "/src/sports/boxing/dev/index.html"
+    },
+    {
+      "source": "/src/sports/boxing/dev/",
+      "destination": "/src/sports/boxing/dev/index.html"
     }
   ]
 }

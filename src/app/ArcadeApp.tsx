@@ -89,9 +89,14 @@ export function ArcadeApp() {
           <span className="arcade-card-blurb">Time your swing and chase a home run over eight pitches.</span>
           <span className="arcade-card-go">Play</span>
         </a>
+        <a className="arcade-card arcade-card-core" href={`${import.meta.env.BASE_URL}core/?sport=human-tetris`}>
+          <span className="arcade-card-title">Human Tetris</span>
+          <span className="arcade-card-blurb">Match the outline before the camera scans your pose.</span>
+          <span className="arcade-card-go">Play</span>
+        </a>
         <a className="arcade-card arcade-card-core" href={`${import.meta.env.BASE_URL}core/`}>
-          <span className="arcade-card-title">Bowling, Archery &amp; Championship</span>
-          <span className="arcade-card-blurb">Hold your hand on the outline to play, or challenge friends in a local championship.</span>
+          <span className="arcade-card-title">Motion Sports Arcade</span>
+          <span className="arcade-card-blurb">Play Bowling, Archery, the solo sports, and the local championship with your avatar.</span>
           <span className="arcade-card-go">Play</span>
         </a>
       </div>
