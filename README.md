@@ -8,7 +8,7 @@ Wii Sports–style webcam games in the browser.
 
 | Sport | Controls |
 | --- | --- |
-| **Sprint** | Arm pumps (or A/D) · 200 m race |
+| **Sprint** | Arm pumps (or A/D) · 200 m · Solo / Same-Mac 2P / Online |
 | **Ping Pong** | Wrist up/down (or W/S) · first to 7 |
 | **Tennis** | Lean + wrist flick (or A/D + Space) · first to 4 |
 | **Adventure Run** | Lean to change lanes, arms up / Space to jump |
@@ -18,25 +18,30 @@ Wii Sports–style webcam games in the browser.
 ```sh
 git clone https://github.com/zmaxitaxi/MotionSports.git
 cd MotionSports
-git switch codex/sprint
+git switch cursor/motion-sports-arcade-fdc2
 npm ci
 npm run dev
 ```
 
 Open [http://127.0.0.1:5179](http://127.0.0.1:5179) in Chrome. Pick a sport from **Sports Plaza**.
 
-If no webcam is available, choose **Keyboard** / **Play with keyboard**.
+If no webcam is available, choose **Keyboard**.
 
 ```sh
 npm test
 npm run build
 ```
 
-## Next: multiplayer (not built yet)
+## Sprint multiplayer
 
-Two paths we can add after these solo games feel solid:
+Inside **Sprint**, pick a play style:
 
-1. **Same computer** — hot-seat or split webcam / two keyboard profiles taking turns (or split-paddle for Ping Pong with W/S vs arrows).
-2. **Different computers** — lightweight WebRTC or a small room server syncing match state; each player keeps local pose inference and only shares paddle/avatar inputs + scores.
+1. **Solo** — you vs two CPU runners (webcam or **A** / **D**).
+2. **Same Mac 2P** — P1 uses webcam or **A** / **D**; P2 uses **J** / **L** on the same keyboard.
+3. **Online** — host gets a 6-character room code; the friend joins on another computer. Each browser keeps local pose / keyboard input and only syncs strides + race state over PeerJS (WebRTC).
 
-Prefer shipping fun solo loops first, then layer same-Mac multiplayer before online rooms.
+Mute lives on the Sprint screen. Best solo finish time is stored in `localStorage`.
+
+## Branch for collaborators
+
+Use **`cursor/motion-sports-arcade-fdc2`** as the shared working branch for this arcade build.

@@ -8,29 +8,35 @@ import {
   type PoseTracker,
 } from '../../motion/poseTracker'
 import type { Calibration } from '../../motion/types'
-import { FINISH_M } from './constants'
-import { createStrideRecognizer, type StrideRecognizer } from './motion'
-import { createSprintRace, type SprintSnapshot } from './race'
-import { SprintScene } from './SprintScene'
+import {
+  loadMutePreference,
+  playCue,
+  setMuted,
+  unlockAudio,
+} from '../../shared/audio'
 import { WebcamPreview } from '../../shared/WebcamPreview'
 import '../../shared/wii.css'
+import { FINISH_M } from './constants'
+import { createStrideRecognizer, type StrideRecognizer } from './motion'
+import {
+  createSprintOnlineSession,
+  type OnlineMessage,
+  type SprintOnlineSession,
+} from './online'
+import {
+  createSprintRace,
+  emptySprintSnapshot,
+  type HumanId,
+  type RaceMode,
+  type SprintRace,
+  type SprintSnapshot,
+} from './race'
+import { SprintScene } from './SprintScene'
 
 type Phase = 'ready' | 'countdown' | 'racing' | 'finish'
 type InputMode = 'camera' | 'keyboard'
 type TrackingState = 'off' | 'acquiring' | 'ready' | 'lost'
-
-const emptySnapshot = (): SprintSnapshot => ({
-  running: false,
-  elapsedMs: 0,
-  place: null,
-  playerFinished: false,
-  allFinished: false,
-  runners: [
-    { id: 'player', distance: 0, speed: 0, finishTimeMs: null },
-    { id: 'rivalA', distance: 0, speed: 0, finishTimeMs: null },
-    { id: 'rivalB', distance: 0, speed: 0, finishTimeMs: null },
-  ],
-})
+type PlayStyle = 'solo' | 'local2' | 'online'
 
 function formatTime(ms: number): string {
   return (ms / 1000).toFixed(2)
@@ -43,22 +49,55 @@ function placeLabel(place: number | null): string {
   return '—'
 }
 
+function raceModeFor(style: PlayStyle): RaceMode {
+  return style === 'solo' ? 'solo' : 'versus'
+}
+
+function loadBest(): number | null {
+  try {
+    const raw = localStorage.getItem('ms-sprint-best')
+    if (!raw) return null
+    const value = Number(raw)
+    return Number.isFinite(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+function saveBest(ms: number) {
+  try {
+    const prev = loadBest()
+    if (prev === null || ms < prev) {
+      localStorage.setItem('ms-sprint-best', String(ms))
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 type SprintAppProps = {
   onBack?: () => void
 }
 
 export function SprintApp({ onBack }: SprintAppProps = {}) {
-  const race = useRef(createSprintRace())
+  const [playStyle, setPlayStyle] = useState<PlayStyle>('solo')
+  const race = useRef<SprintRace>(createSprintRace({ mode: 'solo' }))
   const recognizer = useRef<StrideRecognizer>(
+    createStrideRecognizer(DEMO_CALIBRATION),
+  )
+  const p2Recognizer = useRef<StrideRecognizer>(
     createStrideRecognizer(DEMO_CALIBRATION),
   )
   const calibration = useRef<Calibration>(DEMO_CALIBRATION)
   const cameraRef = useRef<CameraHandle | null>(null)
   const trackerRef = useRef<PoseTracker | null>(null)
+  const onlineRef = useRef<SprintOnlineSession | null>(null)
+  const onlineRoleRef = useRef<'host' | 'guest' | null>(null)
+  const phaseRef = useRef<Phase>('ready')
 
   const [phase, setPhase] = useState<Phase>('ready')
   const [countdown, setCountdown] = useState(3)
-  const [snapshot, setSnapshot] = useState<SprintSnapshot>(emptySnapshot)
+  const [snapshot, setSnapshot] = useState<SprintSnapshot>(emptySprintSnapshot())
   const [hint, setHint] = useState(
     'Pump your arms in front of the webcam — or use A / D.',
   )
@@ -66,28 +105,173 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
   const [tracking, setTracking] = useState<TrackingState>('off')
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [cameraBusy, setCameraBusy] = useState(false)
+  const [calibrating, setCalibrating] = useState(false)
   const [previewVideo, setPreviewVideo] = useState<HTMLVideoElement | null>(
     null,
   )
   const [overlayJoints, setOverlayJoints] = useState<OverlayJoint[]>([])
   const [strideFlash, setStrideFlash] = useState<'left' | 'right' | null>(null)
+  const [muted, setMutedState] = useState(() => loadMutePreference())
+  const [bestMs, setBestMs] = useState<number | null>(() => loadBest())
+  const [celebrate, setCelebrate] = useState(false)
+
+  const [onlineStatus, setOnlineStatus] = useState('Offline')
+  const [onlineLinked, setOnlineLinked] = useState(false)
+  const [roomCode, setRoomCode] = useState('')
+  const [joinCode, setJoinCode] = useState('')
+  const [onlineBusy, setOnlineBusy] = useState(false)
+  const [onlineError, setOnlineError] = useState<string | null>(null)
+  const [guestReady, setGuestReady] = useState(false)
+
+  phaseRef.current = phase
 
   useEffect(() => {
     return () => {
       trackerRef.current?.close()
       cameraRef.current?.stop()
+      onlineRef.current?.destroy()
     }
   }, [])
 
-  // Auto-start webcam so the first play is motion-first.
   useEffect(() => {
     void enableCamera()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const rebuildRace = (style: PlayStyle) => {
+    race.current = createSprintRace({ mode: raceModeFor(style) })
+    setSnapshot(emptySprintSnapshot(raceModeFor(style)))
+  }
+
+  const applyPlayStyle = (style: PlayStyle) => {
+    if (phase !== 'ready') return
+    setPlayStyle(style)
+    rebuildRace(style)
+    playCue('click')
+    if (style === 'solo') {
+      setHint('Solo dash — pump hard against two CPU runners.')
+    } else if (style === 'local2') {
+      setHint('Same Mac: P1 uses webcam or A/D · P2 uses J/L.')
+    } else {
+      setHint('Online: host a room or join with a code.')
+    }
+  }
+
+  const handleOnlineMessage = (message: OnlineMessage) => {
+    if (message.type === 'peer-ready') {
+      setGuestReady(true)
+      setOnlineStatus('Friend is ready')
+      return
+    }
+    if (message.type === 'start-countdown') {
+      beginLocalCountdown()
+      return
+    }
+    if (message.type === 'stride') {
+      if (onlineRoleRef.current !== 'host') return
+      if (phaseRef.current !== 'racing') return
+      race.current.acceptStride(
+        { side: message.side, tMs: message.tMs },
+        message.who,
+      )
+      return
+    }
+    if (message.type === 'state') {
+      if (onlineRoleRef.current !== 'guest') return
+      setSnapshot(message.snap)
+      if (message.snap.humansFinished && phaseRef.current === 'racing') {
+        finishRace(message.snap)
+      }
+    }
+  }
+
+  const destroyOnline = () => {
+    onlineRef.current?.destroy()
+    onlineRef.current = null
+    onlineRoleRef.current = null
+    setOnlineLinked(false)
+    setGuestReady(false)
+    setRoomCode('')
+    setOnlineStatus('Offline')
+  }
+
+  const hostOnline = async () => {
+    setOnlineBusy(true)
+    setOnlineError(null)
+    destroyOnline()
+    applyPlayStyle('online')
+    try {
+      await unlockAudio()
+      const session = await createSprintOnlineSession({
+        role: 'host',
+        onMessage: handleOnlineMessage,
+        onStatus: setOnlineStatus,
+        onConnected: () => setOnlineLinked(true),
+        onDisconnected: () => {
+          setOnlineLinked(false)
+          setGuestReady(false)
+        },
+      })
+      onlineRef.current = session
+      onlineRoleRef.current = 'host'
+      setRoomCode(session.code)
+      setPlayStyle('online')
+      rebuildRace('online')
+    } catch (error) {
+      setOnlineError(
+        error instanceof Error ? error.message : 'Could not host room.',
+      )
+    } finally {
+      setOnlineBusy(false)
+    }
+  }
+
+  const joinOnline = async () => {
+    setOnlineBusy(true)
+    setOnlineError(null)
+    destroyOnline()
+    applyPlayStyle('online')
+    try {
+      await unlockAudio()
+      const session = await createSprintOnlineSession({
+        role: 'guest',
+        code: joinCode,
+        onMessage: handleOnlineMessage,
+        onStatus: setOnlineStatus,
+        onConnected: () => {
+          setOnlineLinked(true)
+          onlineRef.current?.send({ type: 'peer-ready' })
+        },
+        onDisconnected: () => setOnlineLinked(false),
+      })
+      onlineRef.current = session
+      onlineRoleRef.current = 'guest'
+      setRoomCode(session.code)
+      setPlayStyle('online')
+      rebuildRace('online')
+    } catch (error) {
+      setOnlineError(
+        error instanceof Error ? error.message : 'Could not join room.',
+      )
+    } finally {
+      setOnlineBusy(false)
+    }
+  }
+
+  const beginLocalCountdown = () => {
+    recognizer.current.reset()
+    p2Recognizer.current.reset()
+    race.current.reset()
+    setSnapshot(emptySprintSnapshot(race.current.mode))
+    setCelebrate(false)
+    setPhase('countdown')
+    setHint('Get set…')
+  }
+
   useEffect(() => {
     if (phase !== 'countdown') return
     setCountdown(3)
+    playCue('beep')
     const ticks = [3, 2, 1]
     let index = 0
     const id = window.setInterval(() => {
@@ -95,22 +279,34 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       if (index >= ticks.length) {
         window.clearInterval(id)
         recognizer.current.reset()
+        p2Recognizer.current.reset()
         race.current.reset()
         race.current.start()
+        playCue('go')
         setPhase('racing')
-        setHint(
-          inputMode === 'camera'
-            ? 'Pump left, then right — like running in place!'
-            : 'Alternate A and D. Keep a steady cadence.',
-        )
+        if (playStyle === 'local2') {
+          setHint('P1: A/D or webcam · P2: J/L — keep pumping!')
+        } else if (playStyle === 'online') {
+          setHint(
+            onlineRoleRef.current === 'guest'
+              ? 'You are P2 — pump A/D or webcam!'
+              : 'You are P1 — pump A/D or webcam!',
+          )
+        } else {
+          setHint(
+            inputMode === 'camera'
+              ? 'Pump left, then right — like running in place!'
+              : 'Alternate A and D. Keep a steady cadence.',
+          )
+        }
         return
       }
+      playCue('beep')
       setCountdown(ticks[index]!)
     }, 700)
     return () => window.clearInterval(id)
-  }, [phase, inputMode])
+  }, [phase, inputMode, playStyle])
 
-  // Keep skeleton overlay live whenever the camera is on.
   useEffect(() => {
     if (!previewVideo || !trackerRef.current) return
     let frame = 0
@@ -123,12 +319,11 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
         const motion = trackerRef.current.update(cameraRef.current.video, now)
         setTracking(motion.tracking)
         setOverlayJoints(trackerRef.current.getOverlayJoints())
-        if (phase === 'racing') {
+        if (phase === 'racing' && inputMode === 'camera') {
+          const who: HumanId =
+            onlineRoleRef.current === 'guest' ? 'player2' : 'player'
           const stride = recognizer.current.update(motion)
-          if (stride) {
-            race.current.acceptStride(stride)
-            setStrideFlash(stride.side)
-          }
+          if (stride) registerStride(who, stride.side, stride.tMs)
         }
       }
       frame = requestAnimationFrame(tick)
@@ -138,14 +333,36 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [previewVideo, phase])
+  }, [previewVideo, phase, inputMode])
+
+  const finishRace = (snap: SprintSnapshot) => {
+    setPhase('finish')
+    const me = snap.runners.find((runner) => runner.id === 'player')
+    const myTime = me?.finishTimeMs
+    if (myTime != null && onlineRoleRef.current !== 'guest') {
+      saveBest(myTime)
+      setBestMs(loadBest())
+    }
+    const won =
+      (onlineRoleRef.current === 'guest' ? snap.place2 : snap.place) === 1
+    setCelebrate(won)
+    playCue(won ? 'win' : 'finish')
+    setHint(
+      won
+        ? 'First place! Rematch when you are ready.'
+        : `${FINISH_M} m complete! Play again when you are ready.`,
+    )
+  }
 
   useEffect(() => {
     if (phase !== 'racing') return
+    // Guest receives authoritative state from host.
+    if (onlineRoleRef.current === 'guest') return
 
     let frame = 0
     let last = performance.now()
     let alive = true
+    let lastSend = 0
     const stepMs = 1000 / 60
 
     const tick = (now: number) => {
@@ -156,9 +373,19 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
 
       const next = race.current.snapshot()
       setSnapshot(next)
-      if (next.playerFinished) {
-        setPhase('finish')
-        setHint(`${FINISH_M} m complete! Play again when you are ready.`)
+      if (
+        onlineRoleRef.current === 'host' &&
+        onlineRef.current &&
+        now - lastSend > 50
+      ) {
+        lastSend = now
+        onlineRef.current.send({ type: 'state', snap: next })
+      }
+      if (next.humansFinished) {
+        if (onlineRoleRef.current === 'host') {
+          onlineRef.current?.send({ type: 'state', snap: next })
+        }
+        finishRace(next)
         return
       }
       frame = requestAnimationFrame(tick)
@@ -176,27 +403,70 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     return () => window.clearTimeout(id)
   }, [strideFlash])
 
+  function registerStride(who: HumanId, side: 'left' | 'right', tMs: number) {
+    if (phaseRef.current !== 'racing') return
+    const role = onlineRoleRef.current
+    if (role === 'guest') {
+      onlineRef.current?.send({ type: 'stride', who: 'player2', side, tMs })
+      setStrideFlash(side)
+      playCue('stride')
+      return
+    }
+    if (role === 'host' && who === 'player2') {
+      // Host only accepts guest strides from the wire.
+    }
+    race.current.acceptStride({ side, tMs }, who)
+    setStrideFlash(side)
+    playCue('stride')
+  }
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (phase !== 'racing') return
       const key = event.key.toLowerCase()
-      if (key !== 'a' && key !== 'd') return
-      const stride = recognizer.current.keyStride(
-        key === 'a' ? 'left' : 'right',
-        performance.now(),
-        event.repeat,
-      )
-      if (stride) {
-        race.current.acceptStride(stride)
-        setStrideFlash(stride.side)
+      const role = onlineRoleRef.current
+
+      if (key === 'a' || key === 'd') {
+        if (role === 'guest') {
+          const stride = recognizer.current.keyStride(
+            key === 'a' ? 'left' : 'right',
+            performance.now(),
+            event.repeat,
+          )
+          if (stride) registerStride('player2', stride.side, stride.tMs)
+          return
+        }
+        const stride = recognizer.current.keyStride(
+          key === 'a' ? 'left' : 'right',
+          performance.now(),
+          event.repeat,
+        )
+        if (stride) registerStride('player', stride.side, stride.tMs)
+        return
+      }
+
+      if (
+        (playStyle === 'local2' || playStyle === 'online') &&
+        (key === 'j' || key === 'l') &&
+        role !== 'guest'
+      ) {
+        // Local P2 / allow host testing P2 keys only in local2
+        if (playStyle !== 'local2') return
+        const stride = p2Recognizer.current.keyStride(
+          key === 'j' ? 'left' : 'right',
+          performance.now(),
+          event.repeat,
+        )
+        if (stride) registerStride('player2', stride.side, stride.tMs)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [phase])
+  }, [phase, playStyle])
 
   async function enableCamera() {
     setCameraBusy(true)
+    setCalibrating(true)
     setCameraError(null)
     try {
       trackerRef.current?.close()
@@ -228,7 +498,11 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       setPreviewVideo(camera.video)
       setInputMode('camera')
       setTracking('acquiring')
-      setHint('Center your torso in the yellow guide, then pump both arms.')
+      setHint(
+        width
+          ? 'Calibrated — center your torso, then pump both arms.'
+          : 'Camera on — hold still in the guide, then pump both arms.',
+      )
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Could not open the camera.'
@@ -237,6 +511,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       setTracking('off')
       setHint('Camera blocked — use A / D, or allow the camera and try again.')
     } finally {
+      setCalibrating(false)
       setCameraBusy(false)
     }
   }
@@ -253,35 +528,71 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     setInputMode('keyboard')
     setTracking('off')
     setCameraError(null)
-    setHint('Keyboard mode — alternate A and D like running arms.')
+    setHint(
+      playStyle === 'local2'
+        ? 'Keyboard: P1 uses A/D · P2 uses J/L.'
+        : 'Keyboard mode — alternate A and D like running arms.',
+    )
   }
 
-  const beginRace = () => {
+  const beginRace = async () => {
+    await unlockAudio()
     if (inputMode === 'camera' && !cameraRef.current) {
       setCameraError('Turn on the camera first, or switch to keyboard.')
       return
     }
-    recognizer.current.reset()
-    race.current.reset()
-    setSnapshot(emptySnapshot())
-    setPhase('countdown')
-    setHint('Get set…')
+    if (playStyle === 'online') {
+      if (!onlineLinked || !onlineRef.current) {
+        setOnlineError('Link a friend before starting.')
+        return
+      }
+      if (onlineRoleRef.current === 'guest') {
+        onlineRef.current.send({ type: 'peer-ready' })
+        setHint('Ready — waiting for host to start…')
+        return
+      }
+      if (!guestReady) {
+        setOnlineError('Wait for your friend to press Ready.')
+        return
+      }
+      onlineRef.current.send({ type: 'start-countdown' })
+      beginLocalCountdown()
+      return
+    }
+    beginLocalCountdown()
   }
 
   const onPlayAgain = () => {
     recognizer.current.reset()
+    p2Recognizer.current.reset()
     race.current.reset()
-    setSnapshot(emptySnapshot())
+    setSnapshot(emptySprintSnapshot(race.current.mode))
+    setCelebrate(false)
+    setGuestReady(onlineRoleRef.current === 'guest' ? false : guestReady)
     setPhase('ready')
     setHint(
-      inputMode === 'camera'
-        ? 'Center yourself, then pump left and right arms.'
-        : 'Alternate A and D. Keep a steady cadence.',
+      playStyle === 'local2'
+        ? 'Same Mac rematch — P1 A/D or webcam · P2 J/L.'
+        : inputMode === 'camera'
+          ? 'Center yourself, then pump left and right arms.'
+          : 'Alternate A and D. Keep a steady cadence.',
     )
   }
 
+  const toggleMute = () => {
+    const next = !muted
+    setMuted(next)
+    setMutedState(next)
+    if (!next) playCue('click')
+  }
+
   const player = snapshot.runners.find((runner) => runner.id === 'player')!
+  const player2 = snapshot.runners.find((runner) => runner.label === 'P2')
   const progress = Math.min(100, (player.distance / FINISH_M) * 100)
+  const myPlace =
+    onlineRoleRef.current === 'guest' ? snapshot.place2 : snapshot.place
+  const myRunner =
+    onlineRoleRef.current === 'guest' && player2 ? player2 : player
 
   return (
     <div className="wii-shell">
@@ -289,6 +600,8 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
         <div className="sprint-canvas" aria-hidden="true">
           <SprintScene snapshot={snapshot} />
         </div>
+
+        {celebrate && <div className="wii-celebrate" aria-hidden="true" />}
 
         <div className="wii-hud">
           <header className="wii-brand">
@@ -300,6 +613,14 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
                 ← Sports Plaza
               </button>
             )}
+            <button
+              type="button"
+              className="wii-mute"
+              onClick={toggleMute}
+              aria-pressed={muted}
+            >
+              {muted ? 'Sound off' : 'Sound on'}
+            </button>
           </header>
 
           {phase === 'countdown' && (
@@ -313,18 +634,24 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
               <div className="wii-stats">
                 <div className="wii-bubble">
                   <span>Place</span>
-                  <strong>{placeLabel(snapshot.place)}</strong>
+                  <strong>{placeLabel(myPlace)}</strong>
                 </div>
                 <div className="wii-bubble">
                   <span>Time</span>
                   <strong>
-                    {formatTime(player.finishTimeMs ?? snapshot.elapsedMs)}s
+                    {formatTime(myRunner.finishTimeMs ?? snapshot.elapsedMs)}s
                   </strong>
                 </div>
                 <div className="wii-bubble">
                   <span>Speed</span>
-                  <strong>{player.speed.toFixed(1)} m/s</strong>
+                  <strong>{myRunner.speed.toFixed(1)} m/s</strong>
                 </div>
+                {player2 && (
+                  <div className="wii-bubble">
+                    <span>P2</span>
+                    <strong>{placeLabel(snapshot.place2)}</strong>
+                  </div>
+                )}
               </div>
               <div className="wii-progress" aria-label="Race progress">
                 <div className="wii-progress-track">
@@ -357,11 +684,95 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
             <div className="wii-panel">
               {phase === 'ready' && (
                 <>
+                  <div className="wii-mode-row" role="group" aria-label="Play style">
+                    <button
+                      type="button"
+                      className={
+                        playStyle === 'solo'
+                          ? 'wii-chip wii-chip-on'
+                          : 'wii-chip'
+                      }
+                      onClick={() => applyPlayStyle('solo')}
+                    >
+                      Solo
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        playStyle === 'local2'
+                          ? 'wii-chip wii-chip-on'
+                          : 'wii-chip'
+                      }
+                      onClick={() => applyPlayStyle('local2')}
+                    >
+                      Same Mac 2P
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        playStyle === 'online'
+                          ? 'wii-chip wii-chip-on'
+                          : 'wii-chip'
+                      }
+                      onClick={() => applyPlayStyle('online')}
+                    >
+                      Online
+                    </button>
+                  </div>
+
                   <p>
-                    Dash a full <strong>{FINISH_M} m</strong>. Pump hard — speed jumps with
-                    your cadence. Stand in the guide oval; green wrist dots mean
-                    the camera sees you.
+                    Dash a full <strong>{FINISH_M} m</strong>.{' '}
+                    {playStyle === 'local2'
+                      ? 'P1 pumps webcam or A/D; P2 pumps J/L.'
+                      : playStyle === 'online'
+                        ? 'Host shares a room code. Each Mac keeps its own camera; only strides sync.'
+                        : 'Pump hard — speed jumps with your cadence.'}
                   </p>
+
+                  {playStyle === 'online' && (
+                    <div className="wii-online">
+                      <div className="wii-actions">
+                        <button
+                          type="button"
+                          className="wii-btn wii-btn-primary"
+                          onClick={() => void hostOnline()}
+                          disabled={onlineBusy}
+                        >
+                          {onlineBusy ? 'Working…' : 'Host room'}
+                        </button>
+                        <input
+                          className="wii-input"
+                          value={joinCode}
+                          onChange={(event) =>
+                            setJoinCode(event.target.value.toUpperCase())
+                          }
+                          placeholder="ROOM"
+                          maxLength={6}
+                          aria-label="Join code"
+                        />
+                        <button
+                          type="button"
+                          className="wii-btn wii-btn-ghost"
+                          onClick={() => void joinOnline()}
+                          disabled={onlineBusy || joinCode.trim().length < 4}
+                        >
+                          Join
+                        </button>
+                      </div>
+                      <p className="wii-mode">
+                        {roomCode ? (
+                          <>
+                            Code: <strong>{roomCode}</strong> · {onlineStatus}
+                            {onlineLinked ? ' · linked' : ''}
+                          </>
+                        ) : (
+                          onlineStatus
+                        )}
+                      </p>
+                      {onlineError && <p className="wii-error">{onlineError}</p>}
+                    </div>
+                  )}
+
                   <div className="wii-actions">
                     <button
                       type="button"
@@ -370,7 +781,9 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
                       disabled={cameraBusy}
                     >
                       {cameraBusy
-                        ? 'Starting camera…'
+                        ? calibrating
+                          ? 'Calibrating…'
+                          : 'Starting camera…'
                         : previewVideo
                           ? 'Recalibrate camera'
                           : 'Use webcam'}
@@ -385,7 +798,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
                     <button
                       type="button"
                       className="wii-btn wii-btn-go"
-                      onClick={beginRace}
+                      onClick={() => void beginRace()}
                     >
                       Ready!
                     </button>
@@ -393,9 +806,10 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
                   <p className="wii-mode">
                     Mode:{' '}
                     <strong>
-                      {inputMode === 'camera' ? 'Webcam motion' : 'Keyboard A/D'}
+                      {inputMode === 'camera' ? 'Webcam motion' : 'Keyboard'}
                     </strong>
                     {tracking !== 'off' ? ` · ${tracking}` : ''}
+                    {bestMs != null ? ` · Best ${formatTime(bestMs)}s` : ''}
                   </p>
                   {cameraError && <p className="wii-error">{cameraError}</p>}
                 </>
@@ -407,12 +821,13 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
 
               {phase === 'finish' && (
                 <>
-                  <p>
+                  <p className={celebrate ? 'wii-win-line' : undefined}>
                     {FINISH_M} m in{' '}
                     <strong>
-                      {formatTime(player.finishTimeMs ?? snapshot.elapsedMs)}s
+                      {formatTime(myRunner.finishTimeMs ?? snapshot.elapsedMs)}s
                     </strong>{' '}
-                    — {placeLabel(snapshot.place)} place!
+                    — {placeLabel(myPlace)} place!
+                    {celebrate ? ' Champion!' : ''}
                   </p>
                   <button
                     type="button"

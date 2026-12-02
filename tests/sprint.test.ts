@@ -212,4 +212,25 @@ describe('createSprintRace', () => {
     expect(snap.playerFinished).toBe(true)
     expect(snap.place).toBe(1)
   })
+
+  it('supports same-Mac versus with two human cadence tracks', () => {
+    const race = createSprintRace({ mode: 'versus' })
+    race.start()
+    let t = 0
+    let side: 'left' | 'right' = 'left'
+    for (let i = 0; i < 160; i += 1) {
+      race.acceptStride({ side, tMs: t }, 'player')
+      race.acceptStride({ side, tMs: t + 5 }, 'player2')
+      for (let s = 0; s < 6; s += 1) race.step()
+      t = race.snapshot().elapsedMs
+      side = side === 'left' ? 'right' : 'left'
+      if (race.snapshot().humansFinished) break
+    }
+    const snap = race.snapshot()
+    expect(snap.mode).toBe('versus')
+    expect(snap.playerFinished).toBe(true)
+    expect(snap.player2Finished).toBe(true)
+    expect(snap.humansFinished).toBe(true)
+    expect(snap.runners.filter((runner) => runner.human)).toHaveLength(2)
+  })
 })

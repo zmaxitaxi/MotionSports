@@ -2,7 +2,6 @@ import { FINISH_M } from './constants'
 import type { Stride } from './motion'
 
 const DT = 1 / 60
-// Snappy arcade feel: pumping should spike speed immediately.
 const MAX_SPEED = 14.5
 const SPEED_PER_CADENCE = 4.35
 const ACCEL = 9.5
@@ -11,26 +10,37 @@ const DEFAULT_CADENCE = 2.35
 const COAST_MS = 850
 const PLACE_TIE_MS = 10
 
+export type RaceMode = 'solo' | 'versus'
+export type HumanId = 'player' | 'player2'
 export type RunnerId = 'player' | 'rivalA' | 'rivalB'
 
 export type RunnerSnapshot = {
   id: RunnerId
+  label: string
+  human: boolean
   distance: number
   speed: number
   finishTimeMs: number | null
 }
 
 export type SprintSnapshot = {
+  mode: RaceMode
   running: boolean
   elapsedMs: number
   place: number | null
+  place2: number | null
   playerFinished: boolean
+  player2Finished: boolean
+  humansFinished: boolean
   allFinished: boolean
   runners: RunnerSnapshot[]
 }
 
 type Runner = {
   id: RunnerId
+  label: string
+  human: boolean
+  humanKey: HumanId | null
   distance: number
   speed: number
   targetSpeed: number
@@ -39,24 +49,48 @@ type Runner = {
   cruiseSpeed: number
 }
 
+type HumanCadence = {
+  lastStrideStamp: number | null
+  lastStrideAtRaceMs: number | null
+  strideGapsMs: number[]
+  cadence: number
+}
+
 function makeRunner(
   id: RunnerId,
-  cruiseSpeed: number,
-  reactionDelayMs: number,
+  label: string,
+  opts: {
+    human?: boolean
+    humanKey?: HumanId
+    cruiseSpeed?: number
+    reactionDelayMs?: number
+  } = {},
 ): Runner {
   return {
     id,
+    label,
+    human: Boolean(opts.human),
+    humanKey: opts.humanKey ?? null,
     distance: 0,
     speed: 0,
     targetSpeed: 0,
     finishTimeMs: null,
-    reactionDelayMs,
-    cruiseSpeed,
+    reactionDelayMs: opts.reactionDelayMs ?? 0,
+    cruiseSpeed: opts.cruiseSpeed ?? 0,
   }
 }
 
 function mean(values: number[]): number {
   return values.reduce((sum, value) => sum + value, 0) / values.length
+}
+
+function emptyCadence(): HumanCadence {
+  return {
+    lastStrideStamp: null,
+    lastStrideAtRaceMs: null,
+    strideGapsMs: [],
+    cadence: 0,
+  }
 }
 
 function rankPlaces(
@@ -68,10 +102,6 @@ function rankPlaces(
     return {
       id: runner.id,
       finished,
-      // Lower is better once finished; while running, farther is better.
-      key: finished
-        ? runner.finishTimeMs!
-        : FINISH_M - Math.min(runner.distance, FINISH_M) + 1e6,
       finishTimeMs: runner.finishTimeMs,
       distance: runner.distance,
     }
@@ -116,52 +146,78 @@ function rankPlaces(
   return places
 }
 
+export type SprintRaceOptions = {
+  mode?: RaceMode
+}
+
 /**
- * Sprint race against two computer runners. One `step()` advances 1/60 s.
- * Call `start()` when the UI countdown hits Go.
+ * Sprint race. Solo = you + 2 AI. Versus = you + P2 (human) + 1 AI.
+ * One `step()` advances 1/60 s. Call `start()` when the UI countdown hits Go.
  */
-export function createSprintRace() {
+export function createSprintRace(options: SprintRaceOptions = {}) {
+  const mode: RaceMode = options.mode ?? 'solo'
   let running = false
   let elapsedMs = 0
-  // Stride timestamps may be wall-clock (keyboard/webcam). Coasting uses race time.
-  let lastStrideStamp: number | null = null
-  let lastStrideAtRaceMs: number | null = null
-  const strideGapsMs: number[] = []
-  let cadence = 0
 
-  const runners: Runner[] = [
-    makeRunner('player', 0, 0),
-    // Rivals are quick, but a strong pump cadence can still take 1st.
-    makeRunner('rivalA', 8.2, 160),
-    makeRunner('rivalB', 9.0, 240),
-  ]
-
-  function player(): Runner {
-    return runners[0]!
+  const cadences: Record<HumanId, HumanCadence> = {
+    player: emptyCadence(),
+    player2: emptyCadence(),
   }
 
-  function refreshPlayerTarget() {
-    const me = player()
-    if (me.finishTimeMs !== null) {
-      me.targetSpeed = 0
+  const runners: Runner[] =
+    mode === 'versus'
+      ? [
+          makeRunner('player', 'P1', { human: true, humanKey: 'player' }),
+          makeRunner('rivalA', 'P2', { human: true, humanKey: 'player2' }),
+          makeRunner('rivalB', 'CPU', {
+            cruiseSpeed: 8.6,
+            reactionDelayMs: 200,
+          }),
+        ]
+      : [
+          makeRunner('player', 'You', { human: true, humanKey: 'player' }),
+          makeRunner('rivalA', 'CPU A', {
+            cruiseSpeed: 8.2,
+            reactionDelayMs: 160,
+          }),
+          makeRunner('rivalB', 'CPU B', {
+            cruiseSpeed: 9.0,
+            reactionDelayMs: 240,
+          }),
+        ]
+
+  function runnerForHuman(who: HumanId): Runner | undefined {
+    return runners.find((runner) => runner.humanKey === who)
+  }
+
+  function refreshHumanTarget(who: HumanId) {
+    const runner = runnerForHuman(who)
+    if (!runner || runner.finishTimeMs !== null) {
+      if (runner) runner.targetSpeed = 0
       return
     }
-    if (lastStrideAtRaceMs === null) {
-      me.targetSpeed = 0
+    const cadenceState = cadences[who]
+    if (cadenceState.lastStrideAtRaceMs === null) {
+      runner.targetSpeed = 0
       return
     }
-    if (elapsedMs - lastStrideAtRaceMs > COAST_MS) {
-      me.targetSpeed = 0
+    if (elapsedMs - cadenceState.lastStrideAtRaceMs > COAST_MS) {
+      runner.targetSpeed = 0
       return
     }
     const effectiveCadence =
-      strideGapsMs.length === 0 ? DEFAULT_CADENCE : cadence
-    me.targetSpeed = Math.min(MAX_SPEED, SPEED_PER_CADENCE * effectiveCadence)
+      cadenceState.strideGapsMs.length === 0
+        ? DEFAULT_CADENCE
+        : cadenceState.cadence
+    runner.targetSpeed = Math.min(
+      MAX_SPEED,
+      SPEED_PER_CADENCE * effectiveCadence,
+    )
   }
 
   function refreshRivalTargets() {
     for (const runner of runners) {
-      if (runner.id === 'player') continue
+      if (runner.human) continue
       if (runner.finishTimeMs !== null) {
         runner.targetSpeed = 0
         continue
@@ -198,31 +254,37 @@ export function createSprintRace() {
     runner.distance = nextDistance
   }
 
-  function acceptStride(stride: Stride) {
+  function acceptStride(stride: Stride, who: HumanId = 'player') {
     if (!running) return
-    if (player().finishTimeMs !== null) return
+    const runner = runnerForHuman(who)
+    if (!runner || runner.finishTimeMs !== null) return
 
-    if (lastStrideStamp !== null) {
-      const gap = stride.tMs - lastStrideStamp
+    const cadenceState = cadences[who]
+    if (cadenceState.lastStrideStamp !== null) {
+      const gap = stride.tMs - cadenceState.lastStrideStamp
       if (gap > 0) {
-        strideGapsMs.push(gap)
-        while (strideGapsMs.length > 4) strideGapsMs.shift()
-        cadence = 1000 / mean(strideGapsMs)
+        cadenceState.strideGapsMs.push(gap)
+        while (cadenceState.strideGapsMs.length > 4) {
+          cadenceState.strideGapsMs.shift()
+        }
+        cadenceState.cadence = 1000 / mean(cadenceState.strideGapsMs)
       }
     } else {
-      cadence = DEFAULT_CADENCE
+      cadenceState.cadence = DEFAULT_CADENCE
     }
-    lastStrideStamp = stride.tMs
-    lastStrideAtRaceMs = elapsedMs
-    refreshPlayerTarget()
-    // Instant punch so each pump feels fast, not just the target ramp.
-    const me = player()
-    me.speed = Math.min(MAX_SPEED, Math.max(me.speed, me.targetSpeed * 0.72) + 1.35)
+    cadenceState.lastStrideStamp = stride.tMs
+    cadenceState.lastStrideAtRaceMs = elapsedMs
+    refreshHumanTarget(who)
+    runner.speed = Math.min(
+      MAX_SPEED,
+      Math.max(runner.speed, runner.targetSpeed * 0.72) + 1.35,
+    )
   }
 
   function step() {
     if (!running) return
-    refreshPlayerTarget()
+    refreshHumanTarget('player')
+    if (mode === 'versus') refreshHumanTarget('player2')
     refreshRivalTargets()
     for (const runner of runners) integrate(runner)
     elapsedMs += DT * 1000
@@ -236,10 +298,8 @@ export function createSprintRace() {
   function reset() {
     running = false
     elapsedMs = 0
-    lastStrideStamp = null
-    lastStrideAtRaceMs = null
-    strideGapsMs.length = 0
-    cadence = 0
+    cadences.player = emptyCadence()
+    cadences.player2 = emptyCadence()
     for (const runner of runners) {
       runner.distance = 0
       runner.speed = 0
@@ -250,15 +310,23 @@ export function createSprintRace() {
 
   function snapshot(): SprintSnapshot {
     const places = rankPlaces(runners, elapsedMs)
-    const me = player()
+    const me = runnerForHuman('player')!
+    const p2 = runnerForHuman('player2')
+    const humans = runners.filter((runner) => runner.human)
     return {
+      mode,
       running,
       elapsedMs,
       place: places.get('player') ?? null,
+      place2: p2 ? (places.get(p2.id) ?? null) : null,
       playerFinished: me.finishTimeMs !== null,
+      player2Finished: p2 ? p2.finishTimeMs !== null : false,
+      humansFinished: humans.every((runner) => runner.finishTimeMs !== null),
       allFinished: runners.every((runner) => runner.finishTimeMs !== null),
       runners: runners.map((runner) => ({
         id: runner.id,
+        label: runner.label,
+        human: runner.human,
         distance: runner.distance,
         speed: runner.speed,
         finishTimeMs: runner.finishTimeMs,
@@ -266,7 +334,11 @@ export function createSprintRace() {
     }
   }
 
-  return { acceptStride, step, start, reset, snapshot }
+  return { acceptStride, step, start, reset, snapshot, mode }
 }
 
 export type SprintRace = ReturnType<typeof createSprintRace>
+
+export function emptySprintSnapshot(mode: RaceMode = 'solo'): SprintSnapshot {
+  return createSprintRace({ mode }).snapshot()
+}

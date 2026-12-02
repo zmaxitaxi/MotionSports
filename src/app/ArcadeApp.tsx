@@ -81,7 +81,7 @@ export function ArcadeApp() {
         ))}
       </div>
       <p className="arcade-note">
-        Local multiplayer (same Mac or online) is next — see README.
+        Sprint includes Solo, Same-Mac 2P, and Online rooms — open Sprint to try.
       </p>
     </div>
   )

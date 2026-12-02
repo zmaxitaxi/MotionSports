@@ -165,19 +165,19 @@ function Skyfield() {
   )
 }
 
-function CameraRig({ playerDistance }: { playerDistance: number }) {
+function CameraRig({ followDistance }: { followDistance: number }) {
   const camera = useThree((state) => state.camera)
-  const lastDistance = useRef(playerDistance)
+  const lastDistance = useRef(followDistance)
   useFrame(() => {
-    const targetZ = -playerDistance * TRACK_SCALE
+    const targetZ = -followDistance * TRACK_SCALE
     const desired = {
       x: 0,
       y: 5.4,
       z: targetZ + 8.2,
     }
     // Snap instantly on reset / Play Again so the view doesn't whip back.
-    const resetJump = lastDistance.current - playerDistance > 8
-    lastDistance.current = playerDistance
+    const resetJump = lastDistance.current - followDistance > 8
+    lastDistance.current = followDistance
     if (resetJump) {
       camera.position.set(desired.x, desired.y, desired.z)
     } else {
@@ -197,6 +197,10 @@ export function SprintScene({ snapshot }: SprintSceneProps) {
     'player' | 'rivalA' | 'rivalB',
     SprintSnapshot['runners'][number]
   >
+  const followDistance = Math.max(
+    byId.player.distance,
+    byId.rivalA.human ? byId.rivalA.distance : byId.player.distance,
+  )
 
   return (
     <Canvas
@@ -237,7 +241,7 @@ export function SprintScene({ snapshot }: SprintSceneProps) {
         speed={byId.rivalB.speed}
         finished={byId.rivalB.finishTimeMs !== null}
       />
-      <CameraRig playerDistance={byId.player.distance} />
+      <CameraRig followDistance={followDistance} />
     </Canvas>
   )
 }
