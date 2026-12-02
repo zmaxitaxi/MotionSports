@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { createBaseballMatch } from '../src/sports/baseball/match'
 import { createBasketballMatch } from '../src/sports/basketball/match'
 import { getDifficulty } from '../src/shared/difficulty'
 import { createPingPongMatch } from '../src/sports/pingpong/match'
@@ -12,39 +11,6 @@ describe('difficulty profiles', () => {
     expect(getDifficulty('hard').aiSpeed).toBeGreaterThan(
       getDifficulty('easy').aiSpeed,
     )
-  })
-})
-
-describe('baseball challenge ramp', () => {
-  it('exposes challenge mode and speeds labels', () => {
-    const match = createBaseballMatch({
-      difficulty: 'hard',
-      mode: 'challenge',
-    })
-    expect(match.snapshot().mode).toBe('challenge')
-    expect(match.snapshot().pitchesLeft).toBe(12)
-    expect(match.snapshot().pitchSpeedLabel.length).toBeGreaterThan(0)
-  })
-})
-
-describe('baseball strikeouts', () => {
-  it('ends as a loss after three looking strikes', () => {
-    const match = createBaseballMatch({ difficulty: 'normal', mode: 'classic' })
-    for (let n = 0; n < 4; n += 1) {
-      for (let i = 0; i < 200 && match.snapshot().phase !== 'pitch'; i += 1) {
-        if (match.snapshot().over) break
-        match.step()
-      }
-      if (match.snapshot().over) break
-      while (!match.snapshot().over && match.snapshot().phase === 'pitch') {
-        match.step()
-      }
-      for (let i = 0; i < 240 && !match.snapshot().over; i += 1) match.step()
-      if (match.snapshot().over) break
-    }
-    expect(match.snapshot().strikes).toBeGreaterThanOrEqual(3)
-    expect(match.snapshot().lost).toBe(true)
-    expect(match.snapshot().strikeOut).toBe(true)
   })
 })
 
@@ -92,8 +58,8 @@ describe('basketball shooting', () => {
   })
 })
 
-describe('AI difficulty wiring', () => {
-  it('accepts ping-pong match creation', () => {
+describe('main sports untouched wiring', () => {
+  it('still constructs ping-pong matches from main', () => {
     const ping = createPingPongMatch()
     expect(ping.snapshot().score.player).toBe(0)
   })

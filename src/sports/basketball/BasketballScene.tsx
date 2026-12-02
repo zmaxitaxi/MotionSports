@@ -1,8 +1,8 @@
 import { useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import type { Mesh } from 'three'
-import { Mii } from '../../shared/Mii'
 import type { MiiCharacter } from '../../shared/characters'
+import { BasketballAthlete } from './BasketballAthlete'
 import type { BasketballSnapshot } from './match'
 
 function Court({ rimScale }: { rimScale: number }) {
@@ -87,13 +87,12 @@ function Shooter({
           ? 0.25
           : 0.15
   return (
-    <Mii
+    <BasketballAthlete
       color={character.jersey}
       accent={character.accent}
       skin={character.skin}
-      gear="none"
       position={[crying ? 0 : snap.aimX * 0.25, 0, 0.2]}
-      // Face the existing court cam (−Z) so the lose zoom never goes behind the head.
+      // Face the court cam (−Z) so the lose zoom never goes behind the head.
       rotationY={crying ? Math.PI : 0}
       reach={lift}
       swing={snap.phase === 'flying' && !crying ? 0.6 : 0}

@@ -29,19 +29,19 @@ Launch with **Bowling, Archery, and a local championship for two or three player
 The camera adapter produces timestamped samples. The motion engine calibrates, filters, and normalizes them. Sport recognizers produce a continuous preview plus a one-shot launch. Each simulation owns its rules and physics, and emits a scored outcome. Rendering reads simulation state. The championship reducer advances turns from completed results.
 
 ```text
-src/core/app/         Bowling and Archery setup, HUD, and results
-src/core/motion/      Bowling and Archery vision, calibration, filtering, and inputs
-src/core/sports/      Bowling and Archery game rules and physics
+src/core/app/         Camera arcade setup, HUD, and results
+src/core/motion/      Shared vision, calibration, filtering, and inputs
+src/core/sports/      Camera arcade recognizers, rules, and physics
 src/sports/           Sports Plaza games and standalone teammate modules
 src/core/championship/ Roster, turns, placements, medals
 src/core/shared/      Keyboard input, audio, and records
 public/vision/        Pinned model and matching WASM
-tests/core/           Bowling, Archery, and championship tests
+tests/core/           Camera arcade motion and gameplay tests
 ```
 
 ```ts
 type Side = 'left' | 'right'
-type Joint = `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Index' | 'Pinky' | 'Hip'}`
+type Joint = 'nose' | `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Index' | 'Pinky' | 'Hip' | 'Knee' | 'Ankle'}`
 type Vec2 = { x: number; y: number }
 type Point = { position: Vec2; confidence: number; depth?: number }
 type Joints<T> = Partial<Record<Joint, T>>
@@ -202,7 +202,7 @@ On the judging laptop, have three people try ten rolls and ten arrows each, incl
 
 ### Physics, scoring, and championship
 
-Test known ball paths, straight and hooked paths, gutters, real pin cascades, rack persistence, and tenth-frame fill balls. Check one score recap per completed frame. Test arrow power, ring boundaries, misses, and exactly three scored arrows. Complete a two-player and a three-player championship through the podium, including a tie, rematch, and record reload.
+Test straight and hooked ball paths, gutters, real pin cascades, rack persistence, and tenth-frame fill balls. Check one score recap per completed frame. Test arrow power, ring boundaries, misses, and exactly three scored arrows. Complete a two-player and a three-player championship through the podium, including a tie, rematch, and record reload.
 
 ### Onboarding, performance, and delivery
 

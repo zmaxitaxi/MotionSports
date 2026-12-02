@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
-import { playCue, unlockAudio } from '../../shared/audio'
+import { unlockAudio } from '../../shared/audio'
+import { playBasketCue } from './basketAudio'
 import type { MiiCharacter } from '../../shared/characters'
 import { loadCharacter } from '../../shared/characters'
 import { YouLoseBanner } from '../../shared/YouLoseBanner'
@@ -127,7 +128,7 @@ export function BasketballApp({
     const ok = match.current.shoot(power)
     if (ok) {
       lastShot.current = performance.now()
-      playCue('whoosh')
+      playBasketCue('whoosh')
       setSnap(match.current.snapshot())
       setHint('Ball’s up!')
     }
@@ -182,15 +183,15 @@ export function BasketballApp({
       if (steps > 0) last += steps * (1000 / 60)
       const next = match.current.snapshot()
       if (next.lastMake === true && lastMake.current !== true && next.phase === 'result') {
-        playCue('swish')
-        playCue('cheer')
+        playBasketCue('swish')
+        playBasketCue('cheer')
       } else if (
         next.lastMake === false &&
         lastMake.current !== false &&
         next.phase === 'result'
       ) {
-        playCue(next.bounces > 0 ? 'rim' : 'whoosh')
-        playCue('villager')
+        playBasketCue(next.bounces > 0 ? 'rim' : 'whoosh')
+        playBasketCue('villager')
       }
       lastMake.current = next.lastMake
       setSnap(next)
@@ -207,7 +208,7 @@ export function BasketballApp({
           })
           onFinished?.(next.score)
         }
-        playCue(next.lost ? 'lose' : next.won ? 'cheer' : 'finish')
+        playBasketCue(next.lost ? 'lose' : next.won ? 'cheer' : 'finish')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -227,7 +228,7 @@ export function BasketballApp({
     lastMake.current = null
     setSnap(match.current.snapshot())
     setPhase('play')
-    playCue('go')
+    playBasketCue('go')
   }
 
   return (

@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { BaseballApp } from '../sports/baseball/BaseballApp'
 import { BasketballApp } from '../sports/basketball/BasketballApp'
-import { BowlingApp } from '../sports/bowling/BowlingApp'
 import { PingPongApp } from '../sports/pingpong/PingPongApp'
 import { SprintApp } from '../sports/sprint/SprintApp'
 import { CharacterSelect } from '../shared/CharacterSelect'
@@ -28,12 +26,7 @@ import './arcade.css'
 import { OnlineLobby } from './OnlineLobby'
 import { TournamentApp } from './TournamentApp'
 
-export type SportId =
-  | 'sprint'
-  | 'pingpong'
-  | 'baseball'
-  | 'bowling'
-  | 'basketball'
+export type SportId = 'sprint' | 'pingpong' | 'basketball'
 
 type PlazaView = 'plaza' | 'tournament' | 'online'
 
@@ -57,24 +50,11 @@ const SPORTS: Array<{
     accent: '#ff8a3d',
   },
   {
-    id: 'baseball',
-    title: 'Baseball',
-    blurb: 'Timing swing · 3 strikes and you’re out',
-    accent: '#f59e0b',
-    challenge: true,
-  },
-  {
     id: 'basketball',
     title: 'Basketball',
     blurb: 'Hands up · wrist-flick shoot',
     accent: '#fb923c',
     challenge: true,
-  },
-  {
-    id: 'bowling',
-    title: 'Bowling',
-    blurb: 'Aim · swing · knock pins down',
-    accent: '#fb7185',
   },
 ]
 
@@ -138,18 +118,9 @@ export function ArcadeApp() {
     )
   }
 
+  // Main sport apps are imported unchanged — plaza only routes into them.
   if (sport === 'sprint') return <SprintApp onBack={back} />
   if (sport === 'pingpong') return <PingPongApp onBack={back} />
-  if (sport === 'baseball') {
-    return (
-      <BaseballApp
-        onBack={back}
-        character={character}
-        difficulty={difficulty}
-        mode={mode}
-      />
-    )
-  }
   if (sport === 'basketball') {
     return (
       <BasketballApp
@@ -159,9 +130,6 @@ export function ArcadeApp() {
         mode={mode}
       />
     )
-  }
-  if (sport === 'bowling') {
-    return <BowlingApp onBack={back} character={character} />
   }
 
   const recents = recentScores(5)
@@ -173,8 +141,8 @@ export function ArcadeApp() {
         <p className="wii-kicker">Motion Sports</p>
         <h1>Sports Plaza</h1>
         <p className="arcade-tag">
-          Pick your Mii, set the heat, then play — solo, tourney, or friend-code
-          online. Scroll for every sport and the camera arcade.
+          Your body. Your controller. Pick a game — webcam or keyboard. Scroll for
+          every sport and the camera arcade.
         </p>
       </div>
 
@@ -221,8 +189,8 @@ export function ArcadeApp() {
             </button>
           </div>
           <p className="arcade-hint">
-            Score attack speeds baseball pitches and tightens the basketball rim.
-            Harder difficulty raises targets.
+            Score attack tightens the basketball rim. Harder difficulty raises
+            targets. Sprint and Table Tennis keep their main look and controls.
           </p>
         </div>
       </section>
@@ -284,17 +252,27 @@ export function ArcadeApp() {
           className="arcade-card arcade-card-core"
           href={`${import.meta.env.BASE_URL}core/?sport=baseball`}
         >
-          <span className="arcade-card-title">Baseball · Venue</span>
+          <span className="arcade-card-title">Baseball</span>
           <span className="arcade-card-blurb">
-            Camera arcade diamond with venue art — eight-pitch home-run chase.
+            Time your swing and chase a home run over eight pitches.
+          </span>
+          <span className="arcade-card-go">Play</span>
+        </a>
+        <a
+          className="arcade-card arcade-card-core"
+          href={`${import.meta.env.BASE_URL}core/?sport=human-tetris`}
+        >
+          <span className="arcade-card-title">Human Tetris</span>
+          <span className="arcade-card-blurb">
+            Match the outline before the camera scans your pose.
           </span>
           <span className="arcade-card-go">Play</span>
         </a>
         <a className="arcade-card arcade-card-core" href={`${import.meta.env.BASE_URL}core/`}>
-          <span className="arcade-card-title">Bowling, Archery &amp; Championship</span>
+          <span className="arcade-card-title">Motion Sports Arcade</span>
           <span className="arcade-card-blurb">
-            Hold your hand on the outline to play, or challenge friends in a local
-            championship.
+            Play Bowling, Archery, the solo sports, and the local championship with
+            your avatar.
           </span>
           <span className="arcade-card-go">Play</span>
         </a>
@@ -318,7 +296,8 @@ export function ArcadeApp() {
 
       <p className="arcade-note">
         Playing as {playerName || character.name} on {difficulty}. Online rooms are
-        2 players (friend code). Venue sports keep the camera-arcade look from main.
+        2 players (friend code). Venue sports open the untouched camera arcade from
+        main.
       </p>
     </div>
   )

@@ -10,7 +10,6 @@ import type { DifficultyId, SportPlayMode } from '../shared/difficulty'
 import { playCue } from '../shared/audio'
 import type { LobbyPlayer, MiiCharacter } from '../shared/characters'
 import { PartyRoster } from '../shared/PartyRoster'
-import { BaseballApp } from '../sports/baseball/BaseballApp'
 import { BasketballApp } from '../sports/basketball/BasketballApp'
 
 type Props = {
@@ -21,11 +20,9 @@ type Props = {
   mode: SportPlayMode
 }
 
-type SportPick = 'baseball' | 'basketball'
-
 /**
  * Friend-code lobby: host shares a 6-char code, one guest joins (2 max),
- * then both race the same score-attack sport and compare totals.
+ * then both race basketball score attack and compare totals.
  */
 export function OnlineLobby({
   onBack,
@@ -51,7 +48,6 @@ export function OnlineLobby({
   const [linked, setLinked] = useState(false)
   const [readyMe, setReadyMe] = useState(false)
   const [friend, setFriend] = useState<RemotePlayer | null>(null)
-  const [sport, setSport] = useState<SportPick>('baseball')
   const [playing, setPlaying] = useState(false)
   const [myScore, setMyScore] = useState<number | null>(null)
   const [theirScore, setTheirScore] = useState<number | null>(null)
@@ -78,128 +74,84 @@ export function OnlineLobby({
   }, [mePlayer, readyMe, friend, code])
 
   useEffect(() => {
-    return () => lobby.current?.destroy()
+    return () => {
+      lobby.current?.destroy()
+      lobby.current = null
+    }
   }, [])
 
-  const pushHello = () => {
-    lobby.current?.send({
-      type: 'hello',
-      role: lobby.current.role,
-      player: { ...meRef.current, ready: readyMe },
-    })
-  }
-
-  const handleMessage = (message: LobbyMessage) => {
-    if (message.type === 'hello') {
-      setFriend({ ...message.player })
+  const onMessage = (msg: LobbyMessage) => {
+    if (msg.type === 'hello') {
+      setFriend(msg.player)
       setLinked(true)
-      setStatus(`${message.player.name} is here`)
+      setStatus('Friend connected')
+      lobby.current?.send({ type: 'hello', player: meRef.current })
     }
-    if (message.type === 'ready') {
-      setFriend((prev) => (prev ? { ...prev, ready: message.ready } : prev))
+    if (msg.type === 'ready') {
+      setFriend((prev) =>
+        prev
+          ? { ...prev, ready: msg.ready, name: msg.name || prev.name }
+          : prev,
+      )
     }
-    if (message.type === 'start') {
-      setSport(message.sport as SportPick)
+    if (msg.type === 'start') {
       setPlaying(true)
       setMyScore(null)
       setTheirScore(null)
       playCue('go')
     }
-    if (message.type === 'score') {
-      setTheirScore(message.score)
-      if (message.done) playCue('beep')
-    }
-    if (message.type === 'chat') {
-      setError(message.text)
-      setStatus(message.text)
+    if (msg.type === 'score') {
+      setTheirScore(msg.score)
     }
   }
 
   const host = async () => {
     setError(null)
-    setFriend(null)
-    setReadyMe(false)
     try {
       lobby.current?.destroy()
-      const session = await createPlazaLobby({
-        role: 'host',
-        onMessage: handleMessage,
-        onStatus: setStatus,
-        onConnected: () => {
-          setLinked(true)
-          playCue('click')
-          // Send profile once the guest link is open.
-          session.send({
-            type: 'hello',
-            role: 'host',
-            player: { ...meRef.current, ready: false },
-          })
-        },
-        onDisconnected: () => {
-          setLinked(false)
-          setFriend(null)
-          setReadyMe(false)
-        },
-      })
-      lobby.current = session
-      setCode(session.code)
-      setStatus(`Room ${session.code} — share this code (2 players max)`)
+      const next = createPlazaLobby()
+      lobby.current = next
+      const room = await next.host(onMessage)
+      setCode(room)
+      setLinked(false)
+      setFriend(null)
+      setReadyMe(false)
+      setStatus('Share this code — waiting for friend')
+      playCue('beep')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Host failed')
+      setError(err instanceof Error ? err.message : 'Could not host')
     }
   }
 
   const join = async () => {
     setError(null)
-    setFriend(null)
-    setReadyMe(false)
     try {
       lobby.current?.destroy()
-      const session = await createPlazaLobby({
-        role: 'guest',
-        code: joinCode,
-        onMessage: handleMessage,
-        onStatus: setStatus,
-        onConnected: () => {
-          setLinked(true)
-          playCue('click')
-          session.send({
-            type: 'hello',
-            role: 'guest',
-            player: { ...meRef.current, ready: false },
-          })
-        },
-        onDisconnected: () => {
-          setLinked(false)
-          setFriend(null)
-          setReadyMe(false)
-        },
-      })
-      lobby.current = session
-      setCode(session.code)
+      const next = createPlazaLobby()
+      lobby.current = next
+      await next.join(joinCode.trim(), onMessage)
+      setCode(joinCode.trim().toUpperCase())
+      setLinked(true)
+      setStatus('Joined — say hello')
+      next.send({ type: 'hello', player: meRef.current })
+      playCue('beep')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Join failed')
+      setError(err instanceof Error ? err.message : 'Could not join')
     }
   }
 
   const toggleReady = () => {
-    const next = !readyMe
-    setReadyMe(next)
-    lobby.current?.send({ type: 'ready', ready: next })
-    // Keep friend roster fresh with our latest ready + name/Mii.
-    pushHello()
-    playCue('click')
+    const ready = !readyMe
+    setReadyMe(ready)
+    lobby.current?.send({
+      type: 'ready',
+      ready,
+      name: meRef.current.name,
+    })
   }
 
   const startMatch = () => {
-    if (!lobby.current || lobby.current.role !== 'host') return
-    if (!readyMe || !friend?.ready) return
-    lobby.current.send({
-      type: 'start',
-      sport,
-      difficulty,
-      mode: 'challenge',
-    })
+    lobby.current?.send({ type: 'start', sport: 'basketball' })
     setPlaying(true)
     setMyScore(null)
     setTheirScore(null)
@@ -208,23 +160,21 @@ export function OnlineLobby({
 
   const finished = (score: number) => {
     setMyScore(score)
-    lobby.current?.send({ type: 'score', sport, score, done: true })
-    playCue('finish')
+    lobby.current?.send({ type: 'score', score })
   }
 
-  const friendName = friend?.name ?? 'Friend'
-
   if (playing) {
+    const friendName = friend?.name ?? 'Friend'
     const versus =
       myScore != null && theirScore != null ? (
         <div className="arcade-versus">
-          {mePlayer.name} {myScore} · {friendName} {theirScore} ·{' '}
+          You {myScore} · {friendName} {theirScore} —{' '}
           {myScore === theirScore
             ? 'Tie!'
             : myScore > theirScore
               ? 'You win!'
               : `${friendName} wins!`}
-          <div className="arcade-mode-row" style={{ marginTop: '0.8rem' }}>
+          <div className="arcade-mode-row" style={{ justifyContent: 'center' }}>
             <button
               type="button"
               className="arcade-chip"
@@ -246,24 +196,15 @@ export function OnlineLobby({
       <>
         <PartyRoster players={roster} code={code} limit={ONLINE_PARTY_LIMIT} />
         {versus}
-        {myScore == null &&
-          (sport === 'basketball' ? (
-            <BasketballApp
-              character={character}
-              difficulty={difficulty}
-              mode="challenge"
-              onBack={onBack}
-              onFinished={finished}
-            />
-          ) : (
-            <BaseballApp
-              character={character}
-              difficulty={difficulty}
-              mode="challenge"
-              onBack={onBack}
-              onFinished={finished}
-            />
-          ))}
+        {myScore == null && (
+          <BasketballApp
+            character={character}
+            difficulty={difficulty}
+            mode="challenge"
+            onBack={onBack}
+            onFinished={finished}
+          />
+        )}
       </>
     )
   }
@@ -275,7 +216,7 @@ export function OnlineLobby({
         <p className="wii-kicker">Online</p>
         <h1>Friend Code</h1>
         <p className="arcade-tag">
-          2-player PeerJS rooms — host a code, friend joins, race a score
+          2-player PeerJS rooms — host a code, friend joins, race basketball score
           attack. Set your name on the plaza first.
         </p>
       </div>
@@ -307,54 +248,32 @@ export function OnlineLobby({
               placeholder="ROOM CODE"
               maxLength={6}
             />
-            <button
-              type="button"
-              className="arcade-chip"
-              onClick={() => void join()}
-            >
+            <button type="button" className="arcade-chip" onClick={() => void join()}>
               Join
             </button>
           </div>
         )}
         {linked && (
-          <>
-            <div className="arcade-mode-row">
+          <div className="arcade-mode-row">
+            <button type="button" className="arcade-chip" onClick={toggleReady}>
+              {readyMe ? 'Ready ✓' : 'Ready up'}
+            </button>
+            <span className="arcade-online-status">
+              {friend
+                ? `${friend.name} ${friend.ready ? 'ready' : 'not ready'}`
+                : 'Waiting for friend…'}
+            </span>
+            {lobby.current?.role === 'host' && (
               <button
                 type="button"
-                className={`arcade-chip ${sport === 'baseball' ? 'arcade-chip-hot' : ''}`}
-                onClick={() => setSport('baseball')}
+                className="arcade-chip arcade-chip-hot"
+                disabled={!readyMe || !friend?.ready}
+                onClick={startMatch}
               >
-                Baseball race
+                Start basketball race
               </button>
-              <button
-                type="button"
-                className={`arcade-chip ${sport === 'basketball' ? 'arcade-chip-hot' : ''}`}
-                onClick={() => setSport('basketball')}
-              >
-                Basketball race
-              </button>
-            </div>
-            <div className="arcade-mode-row">
-              <button type="button" className="arcade-chip" onClick={toggleReady}>
-                {readyMe ? 'Ready ✓' : 'Ready up'}
-              </button>
-              <span className="arcade-online-status">
-                {friend
-                  ? `${friend.name} ${friend.ready ? 'ready' : 'not ready'}`
-                  : 'Waiting for friend…'}
-              </span>
-              {lobby.current?.role === 'host' && (
-                <button
-                  type="button"
-                  className="arcade-chip arcade-chip-hot"
-                  disabled={!readyMe || !friend?.ready}
-                  onClick={startMatch}
-                >
-                  Start race
-                </button>
-              )}
-            </div>
-          </>
+            )}
+          </div>
         )}
         {error && <p className="wii-error">{error}</p>}
       </div>

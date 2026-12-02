@@ -1,7 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BaseballApp } from '../sports/baseball/BaseballApp'
 import { BasketballApp } from '../sports/basketball/BasketballApp'
-import { BowlingApp } from '../sports/bowling/BowlingApp'
 import type { MiiCharacter } from '../shared/characters'
 import type { DifficultyId } from '../shared/difficulty'
 import { getDifficulty } from '../shared/difficulty'
@@ -9,38 +7,20 @@ import { bestScore, recordScore } from '../shared/scores'
 import { playCue } from '../shared/audio'
 import '../shared/wii.css'
 
-type LegId = 'basketball' | 'baseball' | 'bowling'
-
-const LEGS: Array<{ id: LegId; title: string; blurb: string }> = [
-  {
-    id: 'basketball',
-    title: 'Basketball',
-    blurb: 'Wrist-flick shooting score attack',
-  },
-  {
-    id: 'baseball',
-    title: 'Baseball',
-    blurb: 'Escalating pitch speed challenge',
-  },
-  {
-    id: 'bowling',
-    title: 'Bowling',
-    blurb: 'Knock down as many as you can',
-  },
-]
-
 type Props = {
   onBack: () => void
   character: MiiCharacter
   difficulty: DifficultyId
 }
 
+/** Three basketball score-attack legs — keeps main venue sports untouched. */
 export function TournamentApp({ onBack, character, difficulty }: Props) {
   const profile = getDifficulty(difficulty)
   const [legIndex, setLegIndex] = useState(-1)
   const [scores, setScores] = useState<number[]>([])
   const [done, setDone] = useState(false)
   const high = bestScore('tournament', 'tournament', difficulty)
+  const legs = 3
 
   const total = useMemo(
     () => scores.reduce((sum, n) => sum + n, 0),
@@ -51,7 +31,7 @@ export function TournamentApp({ onBack, character, difficulty }: Props) {
     const next = [...scores, score]
     setScores(next)
     playCue('beep')
-    if (legIndex >= LEGS.length - 1) {
+    if (legIndex >= legs - 1) {
       recordScore({
         sport: 'tournament',
         mode: 'tournament',
@@ -78,10 +58,10 @@ export function TournamentApp({ onBack, character, difficulty }: Props) {
           </p>
         </div>
         <div className="arcade-tourney-card">
-          {LEGS.map((leg, i) => (
-            <div key={leg.id} className="arcade-tourney-row">
-              <span>{leg.title}</span>
-              <strong>{scores[i] ?? 0}</strong>
+          {scores.map((score, i) => (
+            <div key={i} className="arcade-tourney-row">
+              <span>Basketball {i + 1}</span>
+              <strong>{score}</strong>
             </div>
           ))}
           <div className="arcade-tourney-row arcade-tourney-total">
@@ -90,20 +70,8 @@ export function TournamentApp({ onBack, character, difficulty }: Props) {
           </div>
         </div>
         <div className="arcade-mode-row">
-          <button type="button" className="arcade-chip" onClick={onBack}>
-            Back to Plaza
-          </button>
-          <button
-            type="button"
-            className="arcade-chip arcade-chip-hot"
-            onClick={() => {
-              setScores([])
-              setDone(false)
-              setLegIndex(0)
-              playCue('go')
-            }}
-          >
-            Run it back
+          <button type="button" className="arcade-chip arcade-chip-hot" onClick={onBack}>
+            ← Plaza
           </button>
         </div>
       </div>
@@ -115,82 +83,51 @@ export function TournamentApp({ onBack, character, difficulty }: Props) {
       <div className="arcade-shell">
         <div className="arcade-hero">
           <p className="wii-kicker">Sports Tourney</p>
-          <h1>3-Game Circuit</h1>
+          <h1>Circuit</h1>
           <p className="arcade-tag">
-            Basketball → Baseball → Bowling on {profile.label}. Chase the high
-            score.
+            {profile.label} · three basketball score-attack legs. Venue arcade sports
+            stay on their main look via the plaza cards.
           </p>
         </div>
         <ol className="arcade-tourney-list">
-          {LEGS.map((leg) => (
-            <li key={leg.id}>
-              <strong>{leg.title}</strong>
-              <span>{leg.blurb}</span>
+          {[1, 2, 3].map((n) => (
+            <li key={n}>
+              <strong>Basketball {n}</strong>
+              <span>Wrist-flick shooting score attack</span>
             </li>
           ))}
         </ol>
         <div className="arcade-mode-row">
-          <button type="button" className="arcade-chip" onClick={onBack}>
-            Cancel
-          </button>
           <button
             type="button"
             className="arcade-chip arcade-chip-hot"
             onClick={() => {
-              setLegIndex(0)
               playCue('go')
+              setLegIndex(0)
             }}
           >
-            Start tourney
+            Start circuit
+          </button>
+          <button type="button" className="arcade-chip" onClick={onBack}>
+            ← Plaza
           </button>
         </div>
       </div>
     )
   }
 
-  const leg = LEGS[legIndex]!
-  const bridge = (
-    <div className="arcade-tourney-banner">
-      Leg {legIndex + 1}/{LEGS.length}: {leg.title} · running total {total}
-    </div>
-  )
-
-  if (leg.id === 'basketball') {
-    return (
-      <>
-        {bridge}
-        <BasketballApp
-          character={character}
-          difficulty={difficulty}
-          mode="challenge"
-          onBack={onBack}
-          onFinished={finishLeg}
-        />
-      </>
-    )
-  }
-  if (leg.id === 'baseball') {
-    return (
-      <>
-        {bridge}
-        <BaseballApp
-          character={character}
-          difficulty={difficulty}
-          mode="challenge"
-          onBack={onBack}
-          onFinished={finishLeg}
-        />
-      </>
-    )
-  }
   return (
-    <>
-      {bridge}
-      <BowlingApp
+    <div>
+      <div className="arcade-tourney-banner">
+        Tourney · Basketball {legIndex + 1}/{legs} · running total {total}
+      </div>
+      <BasketballApp
         character={character}
+        difficulty={difficulty}
+        mode="challenge"
         onBack={onBack}
         onFinished={finishLeg}
       />
-    </>
+    </div>
   )
 }

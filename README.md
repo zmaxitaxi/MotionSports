@@ -14,6 +14,7 @@ Wii Sports–style webcam games in the browser.
 | **Adventure Run** | Full-body jump / lean / duck (or Space / A-D / S) |
 | **Boxing** | A 30-second bout with webcam footwork and guard. Use WASD, Space, Shift, and Left/Right in keyboard mode. |
 | **Baseball** | Eight pitches. Swing across your body with your batting hand, or press Space in the timing zone. |
+| **Human Tetris** | Match each full-body outline before the camera scans and scores the pose. |
 
 ## Play on your Mac
 
@@ -27,7 +28,7 @@ npm run dev
 
 Open [http://127.0.0.1:5179](http://127.0.0.1:5179) in Chrome. Pick a sport from **Sports Plaza**.
 
-If no webcam is available, choose **Keyboard**.
+Choose **Keyboard** for button controls in the sports games. Human Tetris uses the camera to score poses.
 
 ```sh
 npm test
@@ -46,23 +47,27 @@ Mute lives on the Sprint screen. Best solo finish time is stored in `localStorag
 
 ## Branch for collaborators
 
-Start from `main`. Sports Plaza games live in `src/sports/`. Bowling, Archery, Baseball, Boxing, solo Sprint, solo Table Tennis, Human Tetris, and Championship share `/core/`. The Arcade uses the shared camera setup and player avatars. The original Boxing development entry is at `/src/sports/boxing/dev/`.
+Start from `main`. Sports Plaza games live in `src/sports/`. The unified arcade lives in `src/core/` and opens at `/core/` with shared camera setup and avatars. The standalone Boxing development entry is at `/src/sports/boxing/dev/`.
 
 ## Camera arcade
 
 [Play the Motion Sports arcade](https://motion-sports-ebon.vercel.app/core/)
 
-Open **Boxing**, **Baseball**, or **Bowling, Archery & Championship** from Sports Plaza. Choose an avatar and batting hand during setup. Bowling and Archery guide you into the starting pose with a hand outline.
+Open **Motion Sports Arcade** in Sports Plaza to choose from eight modes. Baseball, Boxing, and Human Tetris also have direct entries. Choose an avatar and dominant hand during setup. Bowling and Archery guide you into the starting pose with a hand outline.
 
-- **Bowling.** Play ten frames with standard strike and spare scoring. Aim for five seconds, hold inside the ring, then swing back and forward to roll. Snap your wrist left or right at release to hook the ball, or use **A** and **D** in keyboard mode. After each frame, the camera faces your avatar and shows a bowling scorecard with strike and spare callouts.
+- **Bowling.** Play ten frames with standard strike and spare scoring. Aim for five seconds, hold inside the ring, then swing back and forward to roll. Snap your wrist left or right at release to hook the ball, or use **A** and **D** in keyboard mode. After each frame, the camera faces your avatar and shows the full scorecard for three seconds with strike and spare callouts.
 - **Archery.** Match your drawing wrist to the outline. Aim with one hand while pinching your thumb and index finger on the other hand and drawing back. When the grip locks, separate your thumb and index finger to shoot.
 - **Baseball.** Start with your hand on your batting side. A short sweep across your body during the green timing zone scores contact. The ball camera follows hits toward the outfield and fences.
 - **Boxing.** The fighters face each other as they move. The aerial camera follows your translucent athlete through the bout. Move either hand to punch and hold one wrist with your other hand to guard.
-- **Sprint.** Run the 200 m solo race at Harbor Track. Your results include time and stride consistency.
-- **Table Tennis.** Return shots at Cove Table Club. A soft return has a blue outline, and a slam leaves an orange trail.
-- **Human Tetris.** Enable the camera and match the scaled silhouette before the scan. The results show your pose scores and average.
+- **Sprint.** Race 200 m at Harbor Track. Pump your arms or alternate **A** and **D** in keyboard mode. Results include time and stride consistency.
+- **Table Tennis.** At Cove Table Club, time a paddle-hand movement or **Space** as the ball reaches the ring. A weak return has a blue outline and a slam has a longer, warmer trail.
+- **Human Tetris.** Match the translucent outline during the five-second countdown. Each scan reports a pose score and the game shows the final average out of 100.
 - **Camera view.** Choose Corner, Split screen, or Hide camera during a game. Visible previews draw the tracked body joints and the drawing hand when Archery recognizes it.
 
 The plan includes the shared motion interfaces, the Sprint and Boxing workstreams, and the release checks. [Motion Sports plan](./PLAN.md)
 
-Vercel builds both Sports Plaza at `/` and the camera arcade at `/core/` from the repository root with `npm run build`. Audio recording credits are in [public/art/audio/CREDITS.md](public/art/audio/CREDITS.md).
+The asset credits list the recordings used for game audio. [Audio recording credits](public/art/audio/CREDITS.md)
+
+## Deploy to Vercel
+
+Import the repository with its root as the project directory. The checked-in configuration builds the locked dependencies and serves Sports Plaza at `/` and the arcade at `/core/`. Both camera stacks use the bundled model and their matching WebAssembly files. Open the HTTPS deployment to grant camera access.
