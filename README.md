@@ -2,26 +2,33 @@
 
 **Your body. Your controller.**
 
-A Wii Sports–style webcam arcade: pick your Mii, then play bright outdoor sports.
+A Wii Sports–style webcam arcade: pick your Mii, set difficulty, then play bright outdoor sports — solo, score attack, tourney, or friend-code online.
 
 ## Games
 
 | Sport | Controls |
 | --- | --- |
 | **Sprint** | Full-body run in place (legs required) · 200 m |
-| **Tennis** | Wii-style court · lean + swing · 2P claim |
-| **Baseball** | You are the batter · timing swing · perfect = home run |
-| **Bowling** | You are the bowler · aim + swing to roll |
-| **Table Tennis** | 3D paddles · wrist aim · paddle hit SFX |
+| **Tennis** | Wii-style court · lean + swing · AI scales with difficulty |
+| **Baseball** | Righty batter · timing swing · challenge pitches get faster |
+| **Basketball** | Pure shooting · hands-up set + wrist flick |
+| **Bowling** | Aim + swing to roll |
+| **Table Tennis** | 3D paddles · wrist aim · AI scales with difficulty |
 | **Adventure Run** | Jump, lean, and duck |
 
-No soccer on this plaza branch — sports match the main lineup, plus Baseball and Bowling.
+## Modes
+
+- **Difficulty** — Easy / Normal / Hard / Expert (pitch speed, AI, rim size)
+- **Classic** vs **Score attack** — baseball heats up each pitch; basketball tightens
+- **Tourney circuit** — Basketball → Baseball → Bowling, one combined high score
+- **Online friend code** — host a room, share the 6-character code, race baseball or basketball score attacks over PeerJS
 
 ## Features
 
 - **Character select** on the plaza
-- **Role banners** so you always know who you are (batter, bowler, near paddle, …)
-- **Arcade SFX** — paddle hits, bat cracks, pin crashes, villager-style action voices
+- **Role banners** so you always know who you are
+- **Arcade SFX** — paddle hits, bat cracks, pin crashes, villager-style voices
+- **Local high scores** saved in the browser
 
 ## Play locally
 

@@ -15,10 +15,16 @@ export type TennisSnapshot = {
 
 export type TennisOptions = {
   humanRival?: boolean
+  /** AI chase multiplier (1 = normal). */
+  aiSpeed?: number
+  /** Extra miss pad for AI returns (higher = easier). */
+  aiMissPad?: number
 }
 
 export function createTennisMatch(options: TennisOptions = {}) {
   const humanRival = Boolean(options.humanRival)
+  const aiSpeed = options.aiSpeed ?? 1
+  const aiMissPad = options.aiMissPad ?? 0.42
   let playerX = 0
   let rivalX = 0
   let ball = { x: 0, y: 0.2, z: -0.4, vx: 0, vz: 0 }
@@ -106,7 +112,7 @@ export function createTennisMatch(options: TennisOptions = {}) {
       rivalX = clampX(
         rivalX +
           Math.sign(ball.x - rivalX) *
-            Math.min(1.5 * DT, Math.abs(ball.x - rivalX)),
+            Math.min(1.5 * aiSpeed * DT, Math.abs(ball.x - rivalX)),
       )
     }
 
@@ -129,7 +135,7 @@ export function createTennisMatch(options: TennisOptions = {}) {
             message = 'P1 wins the set!'
           }
         }
-      } else if (Math.abs(ball.x - rivalX) < 0.42) {
+      } else if (Math.abs(ball.x - rivalX) < aiMissPad) {
         ball.vz = -Math.abs(ball.vz) * 0.92 - 0.15
         ball.vx += (playerX - ball.x) * 0.15
         ball.z = 0.7

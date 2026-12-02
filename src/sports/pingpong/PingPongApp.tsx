@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
 import type { MultiPoseResult } from '../../motion/poseTracker'
 import { playCue, unlockAudio } from '../../shared/audio'
+import {
+  getDifficulty,
+  type DifficultyId,
+} from '../../shared/difficulty'
 import { RoleBanner } from '../../shared/RoleBanner'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
@@ -9,7 +13,7 @@ import '../../shared/wii.css'
 import { createPingPongMatch, type PingPongSnapshot } from './match'
 import { TableTennisScene } from './TableTennisScene'
 
-type Props = { onBack?: () => void }
+type Props = { onBack?: () => void; difficulty?: DifficultyId }
 type PlayStyle = 'solo' | 'webcam2'
 
 function wristToPaddle(frame: MotionFrame): { x: number; y: number } | null {
@@ -28,9 +32,10 @@ function wristToPaddle(frame: MotionFrame): { x: number; y: number } | null {
   }
 }
 
-export function PingPongApp({ onBack }: Props) {
+export function PingPongApp({ onBack, difficulty = 'normal' }: Props) {
+  const profile = getDifficulty(difficulty)
   const [playStyle, setPlayStyle] = useState<PlayStyle>('solo')
-  const match = useRef(createPingPongMatch())
+  const match = useRef(createPingPongMatch({ aiSpeed: profile.aiSpeed }))
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
   const [snap, setSnap] = useState<PingPongSnapshot>(match.current.snapshot())
   const keys = useRef({
@@ -150,14 +155,20 @@ export function PingPongApp({ onBack }: Props) {
   const applyStyle = (style: PlayStyle) => {
     if (phase !== 'ready') return
     setPlayStyle(style)
-    match.current = createPingPongMatch({ humanRival: style === 'webcam2' })
+    match.current = createPingPongMatch({
+      humanRival: style === 'webcam2',
+      aiSpeed: profile.aiSpeed,
+    })
     setSnap(match.current.snapshot())
     playCue('click')
   }
 
   const start = async () => {
     await unlockAudio()
-    match.current = createPingPongMatch({ humanRival: playStyle === 'webcam2' })
+    match.current = createPingPongMatch({
+      humanRival: playStyle === 'webcam2',
+      aiSpeed: profile.aiSpeed,
+    })
     match.current.reset()
     setSnap(match.current.snapshot())
     setPhase('play')

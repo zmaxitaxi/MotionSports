@@ -3,14 +3,22 @@ import type { MotionFrame } from '../../motion/types'
 import { playCue, unlockAudio } from '../../shared/audio'
 import type { MiiCharacter } from '../../shared/characters'
 import { loadCharacter } from '../../shared/characters'
+import type { DifficultyId, SportPlayMode } from '../../shared/difficulty'
 import { RoleBanner } from '../../shared/RoleBanner'
+import { bestScore, recordScore } from '../../shared/scores'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
 import '../../shared/wii.css'
 import { createBaseballMatch, type BaseballSnapshot } from './match'
 import { BaseballScene } from './BaseballScene'
 
-type Props = { onBack?: () => void; character?: MiiCharacter }
+type Props = {
+  onBack?: () => void
+  character?: MiiCharacter
+  difficulty?: DifficultyId
+  mode?: SportPlayMode
+  onFinished?: (score: number) => void
+}
 
 type Sample = { t: number; x: number; y: number }
 
@@ -98,9 +106,15 @@ function createSwingDetector() {
   return { detect, reset }
 }
 
-export function BaseballApp({ onBack, character }: Props) {
+export function BaseballApp({
+  onBack,
+  character,
+  difficulty = 'normal',
+  mode = 'classic',
+  onFinished,
+}: Props) {
   const athlete = character ?? loadCharacter()
-  const match = useRef(createBaseballMatch())
+  const match = useRef(createBaseballMatch({ difficulty, mode }))
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
   const [snap, setSnap] = useState<BaseballSnapshot>(match.current.snapshot())
   const phaseRef = useRef(phase)
@@ -108,9 +122,11 @@ export function BaseballApp({ onBack, character }: Props) {
   const lastSwing = useRef(0)
   const lastPhase = useRef<string>('wait')
   const lastContacted = useRef(false)
+  const recorded = useRef(false)
   const latestFrame = useRef<MotionFrame | null>(null)
   const swingDetector = useRef(createSwingDetector())
   const [motionHint, setMotionHint] = useState('Show your arms in frame')
+  const high = bestScore('baseball', mode, difficulty)
 
   const trySwing = (power: number, fromCamera = false) => {
     if (phaseRef.current !== 'play') return false
@@ -206,6 +222,17 @@ export function BaseballApp({ onBack, character }: Props) {
       setSnap(next)
       if (next.over) {
         setPhase('finish')
+        if (!recorded.current) {
+          recorded.current = true
+          recordScore({
+            sport: 'baseball',
+            mode,
+            difficulty,
+            score: next.score,
+            detail: `${next.homeRuns} HR`,
+          })
+          onFinished?.(next.score)
+        }
         playCue(next.homeRuns > 0 ? 'win' : 'finish')
         return
       }
@@ -216,12 +243,13 @@ export function BaseballApp({ onBack, character }: Props) {
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [phase, session.inputMode])
+  }, [phase, session.inputMode, difficulty, mode, onFinished])
 
   const start = async () => {
     await unlockAudio()
     swingDetector.current.reset()
-    match.current.reset()
+    match.current = createBaseballMatch({ difficulty, mode })
+    recorded.current = false
     setSnap(match.current.snapshot())
     setPhase('play')
     playCue('go')
@@ -248,7 +276,11 @@ export function BaseballApp({ onBack, character }: Props) {
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
             <h1>Baseball</h1>
-            <p className="wii-tagline">Timing swing · perfect is a home run</p>
+            <p className="wii-tagline">
+              {mode === 'challenge'
+                ? 'Score attack · each pitch gets faster'
+                : 'Timing swing · perfect is a home run'}
+            </p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
                 ← Sports Plaza
@@ -284,6 +316,12 @@ export function BaseballApp({ onBack, character }: Props) {
               <div className="wii-bubble">
                 <span>Pitches</span>
                 <strong>{snap.pitchesLeft}</strong>
+              </div>
+              <div className="wii-bubble">
+                <span>{mode === 'challenge' ? 'Heat' : 'Best'}</span>
+                <strong>
+                  {mode === 'challenge' ? snap.pitchSpeedLabel : Math.max(high, snap.score)}
+                </strong>
               </div>
             </div>
           )}
@@ -358,14 +396,15 @@ export function BaseballApp({ onBack, character }: Props) {
               {phase === 'finish' && (
                 <>
                   <p>
-                    {snap.message} Final score {snap.score}.
+                    {snap.message} Final score {snap.score}. Best:{' '}
+                    {Math.max(high, snap.score)}.
                   </p>
                   <button
                     type="button"
                     className="wii-btn wii-btn-go"
                     onClick={() => {
                       setPhase('ready')
-                      match.current.reset()
+                      match.current = createBaseballMatch({ difficulty, mode })
                       setSnap(match.current.snapshot())
                     }}
                   >

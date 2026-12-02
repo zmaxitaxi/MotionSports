@@ -10,7 +10,11 @@ import '../../shared/wii.css'
 import { createBowlingMatch, type BowlingSnapshot } from './match'
 import { BowlingScene } from './BowlingScene'
 
-type Props = { onBack?: () => void; character?: MiiCharacter }
+type Props = {
+  onBack?: () => void
+  character?: MiiCharacter
+  onFinished?: (score: number) => void
+}
 
 function leanX(frame: MotionFrame): number | null {
   const ls = frame.joints.leftShoulder
@@ -29,7 +33,7 @@ function poseSwing(frame: MotionFrame): 'back' | 'forward' | null {
   return null
 }
 
-export function BowlingApp({ onBack, character }: Props) {
+export function BowlingApp({ onBack, character, onFinished }: Props) {
   const athlete = character ?? loadCharacter()
   const match = useRef(createBowlingMatch())
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
@@ -37,6 +41,7 @@ export function BowlingApp({ onBack, character }: Props) {
   const keys = useRef({ left: false, right: false })
   const lastMsg = useRef('')
   const charged = useRef(false)
+  const recorded = useRef(false)
 
   const session = useMotionSession({
     autoStart: true,
@@ -110,6 +115,10 @@ export function BowlingApp({ onBack, character }: Props) {
       setSnap(next)
       if (next.over) {
         setPhase('finish')
+        if (!recorded.current) {
+          recorded.current = true
+          onFinished?.(next.score)
+        }
         playCue(next.score >= 30 ? 'win' : 'finish')
         return
       }
@@ -120,11 +129,12 @@ export function BowlingApp({ onBack, character }: Props) {
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [phase, session.inputMode])
+  }, [phase, session.inputMode, onFinished])
 
   const start = async () => {
     await unlockAudio()
     match.current.reset()
+    recorded.current = false
     setSnap(match.current.snapshot())
     setPhase('play')
     playCue('go')

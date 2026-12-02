@@ -1,5 +1,12 @@
+import {
+  getDifficulty,
+  type DifficultyId,
+  type SportPlayMode,
+} from '../../shared/difficulty'
+
 const DT = 1 / 60
-const PITCHES = 8
+const CLASSIC_PITCHES = 8
+const CHALLENGE_PITCHES = 12
 const MOUND_Z = 18
 const PLATE_Z = 0.15
 const FENCE_Z = 34
@@ -19,20 +26,32 @@ export type BaseballSnapshot = {
   distanceFt: number
   score: number
   pitchesLeft: number
+  pitchIndex: number
   homeRuns: number
   message: string
   over: boolean
   sweetSpot: number
   followBall: boolean
   contacted: boolean
+  mode: SportPlayMode
+  pitchSpeedLabel: string
+}
+
+export type BaseballOptions = {
+  difficulty?: DifficultyId
+  mode?: SportPlayMode
 }
 
 /**
  * Timing baseball: right-handed batter, real bat contact, ball flight camera.
- * Misses sail past the plate; hits arc out; HRs tracked over the fence.
+ * Challenge mode ramps pitch speed each ball.
  */
-export function createBaseballMatch() {
+export function createBaseballMatch(options: BaseballOptions = {}) {
+  const profile = getDifficulty(options.difficulty ?? 'normal')
+  const mode: SportPlayMode = options.mode ?? 'classic'
+  const totalPitches = mode === 'challenge' ? CHALLENGE_PITCHES : CLASSIC_PITCHES
   const sweetSpot = 0.86
+
   let phase: BaseballSnapshot['phase'] = 'wait'
   let ballT = 0
   let ball = { x: 0, y: 1.15, z: MOUND_Z }
@@ -44,7 +63,8 @@ export function createBaseballMatch() {
   let quality: HitQuality | null = null
   let distanceFt = 0
   let score = 0
-  let pitchesLeft = PITCHES
+  let pitchesLeft = totalPitches
+  let pitchIndex = 0
   let homeRuns = 0
   let message = 'You are the BATTER — righty stance, time your swing!'
   let over = false
@@ -57,6 +77,22 @@ export function createBaseballMatch() {
   let followBall = false
   let flightAge = 0
   let hrCounted = false
+  let pitchDuration = profile.pitchDuration
+
+  function currentPitchDuration() {
+    const ramp =
+      mode === 'challenge' ? 1 + pitchIndex * profile.challengeRamp : 1
+    return Math.max(0.55, profile.pitchDuration / ramp)
+  }
+
+  function pitchSpeedLabel() {
+    const d = currentPitchDuration()
+    if (d >= 1.4) return 'Easy heat'
+    if (d >= 1.15) return 'Medium'
+    if (d >= 0.95) return 'Fast'
+    if (d >= 0.75) return 'Hot'
+    return 'Blazing'
+  }
 
   function pitchPos(t: number) {
     const z = MOUND_Z + (PLATE_Z - MOUND_Z) * t
@@ -71,15 +107,30 @@ export function createBaseballMatch() {
     points: number
   } {
     const abs = Math.abs(offset)
+    const challengeBonus = mode === 'challenge' ? 10 + pitchIndex * 8 : 0
     if (abs > 0.26) return { quality: 'miss', distanceFt: 0, points: 0 }
-    if (abs > 0.16) return { quality: 'foul', distanceFt: 45 + Math.random() * 25, points: 5 }
-    if (abs > 0.09) return { quality: 'weak', distanceFt: 130 + (0.16 - abs) * 550, points: 25 }
-    if (abs > 0.04) return { quality: 'solid', distanceFt: 270 + (0.09 - abs) * 1300, points: 60 }
-    return { quality: 'perfect', distanceFt: 435 + Math.random() * 30, points: 100 }
+    if (abs > 0.16)
+      return { quality: 'foul', distanceFt: 45 + Math.random() * 25, points: 5 }
+    if (abs > 0.09)
+      return {
+        quality: 'weak',
+        distanceFt: 130 + (0.16 - abs) * 550,
+        points: 25 + challengeBonus,
+      }
+    if (abs > 0.04)
+      return {
+        quality: 'solid',
+        distanceFt: 270 + (0.09 - abs) * 1300,
+        points: 60 + challengeBonus,
+      }
+    return {
+      quality: 'perfect',
+      distanceFt: 435 + Math.random() * 30,
+      points: 100 + challengeBonus * 2,
+    }
   }
 
   function launchFromQuality(q: HitQuality, offset: number) {
-    // Righty facing +Z pulls to their left (−X).
     const pull = -0.4 - offset * 0.7 + (Math.random() * 0.25 - 0.1)
     if (q === 'foul') {
       ballVel = {
@@ -97,7 +148,6 @@ export function createBaseballMatch() {
       ballVel = { x: pull * 4.2, y: 9, z: 25 }
       return
     }
-    // Perfect — towering shot to the seats.
     ballVel = { x: pull * 2.8, y: 13.2, z: 33 }
   }
 
@@ -108,6 +158,7 @@ export function createBaseballMatch() {
     }
     phase = 'pitch'
     ballT = 0
+    pitchDuration = currentPitchDuration()
     pitchLane = Math.random() * 0.55 - 0.27
     ball = pitchPos(0)
     ballVel = { x: 0, y: 0, z: 0 }
@@ -122,9 +173,10 @@ export function createBaseballMatch() {
     followBall = false
     flightAge = 0
     hrCounted = false
-    message = 'Pitch on the way — swing through the ball!'
-    // Do not auto-swing on release from a queued gesture — that felt like
-    // the bat firing when the pitch left the hand. Wait for a real swing.
+    message =
+      mode === 'challenge'
+        ? `Pitch ${pitchIndex + 1} · ${pitchSpeedLabel()} — swing through it!`
+        : 'Pitch on the way — swing through the ball!'
     queuedSwing = null
   }
 
@@ -139,31 +191,32 @@ export function createBaseballMatch() {
   }
 
   function afterPlay() {
+    pitchIndex += 1
     if (pitchesLeft <= 0) {
       finish()
       return
     }
     phase = 'wait'
-    waitTimer = 0.6
+    waitTimer = mode === 'challenge' ? Math.max(0.35, 0.6 - pitchIndex * 0.02) : 0.6
     queuedSwing = null
     swinging = false
     swingProgress = 0
     followBall = false
     contacted = false
     quality = null
-    message = 'Get ready — next pitch!'
+    message =
+      mode === 'challenge'
+        ? `Next pitch is faster · ${pitchSpeedLabel()}`
+        : 'Get ready — next pitch!'
     ball = { x: 0, y: 1.15, z: MOUND_Z }
     ballVel = { x: 0, y: 0, z: 0 }
   }
 
   function beginSwing(power = 1) {
     if (over || swung) return false
-    // Ignore swings during wait — only once the pitch is traveling.
     if (phase === 'wait') return false
     if (phase !== 'pitch' && phase !== 'swinging') return false
-    // Too early (ball just left the hand) — ignore twitchy false positives.
     if (phase === 'pitch' && ballT < 0.38) return false
-    // Too late — ball already past.
     if (phase === 'pitch' && ballT > 1.08) return false
     swung = true
     swinging = true
@@ -186,12 +239,10 @@ export function createBaseballMatch() {
       contacted = false
       followBall = true
       message = 'Swing and a miss!'
-      // Ball keeps on pitch path / sails past — no bounce off bat.
       return
     }
 
     contacted = true
-    // Pin ball on the bat at contact, then launch.
     ball = { x: -0.05 + pitchLane * 0.1, y: 1.18, z: PLATE_Z + 0.4 }
     launchFromQuality(graded.quality, offset)
     phase = 'flight'
@@ -212,12 +263,11 @@ export function createBaseballMatch() {
   }
 
   function stepPitchBall() {
-    ballT = Math.min(1.4, ballT + DT / 1.3)
+    ballT = Math.min(1.4, ballT + DT / pitchDuration)
     if (ballT <= 1) {
       ball = pitchPos(ballT)
       return
     }
-    // Past the plate — continue behind the catcher / batter.
     const past = ballT - 1
     ball = {
       x: pitchLane * 0.85 + pitchLane * past * 0.35,
@@ -239,7 +289,6 @@ export function createBaseballMatch() {
 
     if (phase === 'celebrate') {
       celebrateTimer -= DT
-      // Keep HR ball drifting slowly while we cheer.
       ball.x += ballVel.x * DT * 0.35
       ball.y = Math.max(3.5, ball.y + ballVel.y * DT * 0.25)
       ball.z += ballVel.z * DT * 0.35
@@ -250,7 +299,6 @@ export function createBaseballMatch() {
     if (swinging && !contacted && quality !== 'miss') {
       swingProgress = Math.min(1, swingProgress + DT / 0.26)
       swing = Math.max(swing, 0.92)
-      // Contact frame — bat meets ball if timing is right.
       if (swingProgress >= 0.4 && swingProgress <= 0.52) {
         applyContact(ballT - sweetSpot)
       } else if (swingProgress >= 1) {
@@ -264,7 +312,6 @@ export function createBaseballMatch() {
     if (phase === 'pitch' || phase === 'swinging') {
       stepPitchBall()
 
-      // No swing — called strike once ball is long past.
       if (!swung && ballT >= 1.2) {
         swung = true
         timing = 0.4
@@ -277,7 +324,6 @@ export function createBaseballMatch() {
         ballVel = { x: pitchLane * 2, y: -1.8, z: -9 }
       }
 
-      // Whiff: once the ball is well past, move to short flight settle.
       if (quality === 'miss' && !contacted && swung && ballT >= 1.28) {
         phase = 'flight'
         flightAge = 0
@@ -304,7 +350,6 @@ export function createBaseballMatch() {
 
       const speed = Math.hypot(ballVel.x, ballVel.y, ballVel.z)
 
-      // Track HR until it clears the stadium wall.
       if (
         quality === 'perfect' &&
         contacted &&
@@ -329,8 +374,7 @@ export function createBaseballMatch() {
         (flightAge > 2.5 ||
           (ball.y <= ground + 0.04 && speed < 2.2) ||
           ball.z > FENCE_Z + 10)
-      const hrTimeout =
-        quality === 'perfect' && contacted && flightAge > 4
+      const hrTimeout = quality === 'perfect' && contacted && flightAge > 4
 
       if (missDone || hitDone || hrTimeout) {
         if (hrTimeout && !hrCounted) {
@@ -358,7 +402,8 @@ export function createBaseballMatch() {
     quality = null
     distanceFt = 0
     score = 0
-    pitchesLeft = PITCHES
+    pitchesLeft = totalPitches
+    pitchIndex = 0
     homeRuns = 0
     message = 'You are the BATTER — righty stance, time your swing!'
     over = false
@@ -371,6 +416,7 @@ export function createBaseballMatch() {
     followBall = false
     flightAge = 0
     hrCounted = false
+    pitchDuration = profile.pitchDuration
   }
 
   function snapshot(): BaseballSnapshot {
@@ -386,12 +432,15 @@ export function createBaseballMatch() {
       distanceFt,
       score,
       pitchesLeft,
+      pitchIndex,
       homeRuns,
       message,
       over,
       sweetSpot,
       followBall,
       contacted,
+      mode,
+      pitchSpeedLabel: pitchSpeedLabel(),
     }
   }
 

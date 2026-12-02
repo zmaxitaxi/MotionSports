@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import { createBaseballMatch } from '../src/sports/baseball/match'
+import { createBasketballMatch } from '../src/sports/basketball/match'
+import { getDifficulty } from '../src/shared/difficulty'
+import { createTennisMatch } from '../src/sports/tennis/match'
+import { createPingPongMatch } from '../src/sports/pingpong/match'
+
+describe('difficulty profiles', () => {
+  it('makes expert pitches faster than easy', () => {
+    expect(getDifficulty('expert').pitchDuration).toBeLessThan(
+      getDifficulty('easy').pitchDuration,
+    )
+    expect(getDifficulty('hard').aiSpeed).toBeGreaterThan(
+      getDifficulty('easy').aiSpeed,
+    )
+  })
+})
+
+describe('baseball challenge ramp', () => {
+  it('exposes challenge mode and speeds labels', () => {
+    const match = createBaseballMatch({
+      difficulty: 'hard',
+      mode: 'challenge',
+    })
+    expect(match.snapshot().mode).toBe('challenge')
+    expect(match.snapshot().pitchesLeft).toBe(12)
+    expect(match.snapshot().pitchSpeedLabel.length).toBeGreaterThan(0)
+  })
+})
+
+describe('basketball shooting', () => {
+  it('releases a shot from set and resolves', () => {
+    const match = createBasketballMatch({
+      difficulty: 'normal',
+      mode: 'classic',
+    })
+    for (let i = 0; i < 90 && match.snapshot().phase !== 'set'; i += 1) {
+      match.step()
+    }
+    expect(match.snapshot().phase).toBe('set')
+    expect(match.shoot(1)).toBe(true)
+    expect(match.snapshot().phase).toBe('flying')
+    for (let i = 0; i < 60 * 6; i += 1) match.step()
+    const snap = match.snapshot()
+    expect(['result', 'wait', 'set', 'over']).toContain(snap.phase)
+  })
+})
+
+describe('AI difficulty wiring', () => {
+  it('accepts ai speed options', () => {
+    const tennis = createTennisMatch({ aiSpeed: 1.5, aiMissPad: 0.3 })
+    expect(tennis.snapshot().score.player).toBe(0)
+    const ping = createPingPongMatch({ aiSpeed: 1.6 })
+    expect(ping.snapshot().score.player).toBe(0)
+  })
+})

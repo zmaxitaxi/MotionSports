@@ -8,6 +8,10 @@ import {
 } from '../../motion/playerLock'
 import type { MultiPoseResult, OverlayJoint } from '../../motion/poseTracker'
 import { playCue, unlockAudio } from '../../shared/audio'
+import {
+  getDifficulty,
+  type DifficultyId,
+} from '../../shared/difficulty'
 import { RoleBanner } from '../../shared/RoleBanner'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
@@ -15,7 +19,7 @@ import '../../shared/wii.css'
 import { createTennisMatch, type TennisSnapshot } from './match'
 import { TennisScene } from './TennisScene'
 
-type Props = { onBack?: () => void }
+type Props = { onBack?: () => void; difficulty?: DifficultyId }
 type PlayStyle = 'solo' | 'webcam2'
 type Phase =
   | 'ready'
@@ -42,9 +46,15 @@ function poseToCourtX(frame: MotionFrame): number | null {
   return (mid - 0.5) * 2
 }
 
-export function TennisApp({ onBack }: Props) {
+export function TennisApp({ onBack, difficulty = 'normal' }: Props) {
+  const profile = getDifficulty(difficulty)
   const [playStyle, setPlayStyle] = useState<PlayStyle>('solo')
-  const match = useRef(createTennisMatch())
+  const match = useRef(
+    createTennisMatch({
+      aiSpeed: profile.aiSpeed,
+      aiMissPad: profile.aiMissPad,
+    }),
+  )
   const locker = useRef<PlayerLocker>(createPlayerLocker())
   const [phase, setPhase] = useState<Phase>('ready')
   const [snap, setSnap] = useState<TennisSnapshot>(match.current.snapshot())
@@ -272,7 +282,11 @@ export function TennisApp({ onBack }: Props) {
     if (phase !== 'ready' && phase !== 'finish') return
     setPlayStyle(style)
     locker.current.clear()
-    match.current = createTennisMatch({ humanRival: style === 'webcam2' })
+    match.current = createTennisMatch({
+      humanRival: style === 'webcam2',
+      aiSpeed: profile.aiSpeed,
+      aiMissPad: profile.aiMissPad,
+    })
     setSnap(match.current.snapshot())
     setPhase('ready')
     playCue('click')
@@ -280,7 +294,11 @@ export function TennisApp({ onBack }: Props) {
 
   const begin = async () => {
     await unlockAudio()
-    match.current = createTennisMatch({ humanRival: playStyle === 'webcam2' })
+    match.current = createTennisMatch({
+      humanRival: playStyle === 'webcam2',
+      aiSpeed: profile.aiSpeed,
+      aiMissPad: profile.aiMissPad,
+    })
     match.current.reset()
     setSnap(match.current.snapshot())
     if (playStyle === 'webcam2') {

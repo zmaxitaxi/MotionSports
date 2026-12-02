@@ -24,10 +24,12 @@ export type PingPongSnapshot = {
 export type PingPongOptions = {
   /** Same-webcam / local 2P — rival paddle is human-driven. */
   humanRival?: boolean
+  aiSpeed?: number
 }
 
 export function createPingPongMatch(options: PingPongOptions = {}) {
   const humanRival = Boolean(options.humanRival)
+  const aiSpeed = options.aiSpeed ?? 1
   let player = { x: 0, y: 0.18 }
   let rival = { x: 0, y: 0.18 }
   let ball = { x: 0, y: TABLE_Y + 0.2, z: -0.6, vx: 0, vy: 0, vz: 0 }
@@ -93,13 +95,14 @@ export function createPingPongMatch(options: PingPongOptions = {}) {
   function step() {
     if (over) return
     if (!humanRival) {
-      // AI tracks ball.
+      // AI tracks ball — speed scales with difficulty.
       rival.x +=
         Math.sign(ball.x - rival.x) *
-        Math.min(1.8 * DT, Math.abs(ball.x - rival.x))
+        Math.min(1.8 * aiSpeed * DT, Math.abs(ball.x - rival.x))
       rival.y +=
         Math.sign(0.18 + Math.max(0, ball.y - TABLE_Y) * 0.2 - rival.y) *
         1.2 *
+        aiSpeed *
         DT
     }
 
