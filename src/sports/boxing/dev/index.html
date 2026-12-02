@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boxing · Motion Sports</title>
+<script type="module" src="./main.ts"></script>
+</head>
+<body>
+<main>
+  <header><a class="brand" href="%BASE_URL%">MOTION / SPORTS</a><span>ARCADE</span></header>
+  <h1>Boxing</h1>
+  <section class="arena" aria-label="Boxing ring">
+    <canvas aria-hidden="true"></canvas>
+    <div class="hud">
+      <label class="player">You <meter id="player" min="0" max="100" value="100"></meter></label>
+      <output id="clock" aria-label="Seconds remaining">30</output>
+      <label class="rival">Rival <meter id="rival" min="0" max="100" value="100"></meter></label>
+    </div>
+    <video hidden muted playsinline aria-label="Mirrored camera preview"></video>
+    <div class="overlay" id="overlay">
+      <div class="card">
+        <h2 id="headline">Ready to box?</h2>
+        <p id="description">One 30-second round against a computer rival.</p>
+        <button id="start">Start round</button>
+      </div>
+    </div>
+    <p id="cue" hidden></p>
+  </section>
+  <ul class="camera-guide" id="camera-guide" aria-label="Camera controls" hidden>
+    <li><strong>Move</strong> Keep your shoulders, wrists, and feet in view. Take small steps left, right, forward, or back.</li>
+    <li><strong>Block</strong> Put your wrists together</li>
+    <li><strong>Punch</strong> Raise either arm, punch down or forward, or sweep one arm across your body</li>
+    <li><strong>Dodge</strong> Lean left or right while standing or stepping, or shift both wrists together</li>
+  </ul>
+  <div class="controls" aria-label="Game controls">
+    <span class="keyboard-movement" id="keyboard-movement"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+    <button data-action="left"><kbd>←</kbd> Dodge left</button>
+    <button data-action="punch"><kbd>Space</kbd> Punch</button>
+    <button data-action="guard"><kbd>Shift</kbd> Hold guard</button>
+    <button data-action="right"><kbd>→</kbd> Dodge right</button>
+    <button id="camera" aria-pressed="false">Enable camera</button>
+  </div>
+  <p id="status" role="status"></p>
+</main>
+</body>
+</html>

@@ -23,6 +23,7 @@ export default defineConfig({
         main: resolve(root, 'index.html'),
         core: resolve(root, 'core/index.html'),
         sprint: resolve(root, 'src/sports/sprint/dev/index.html'),
+        boxing: resolve(root, 'src/sports/boxing/dev/index.html'),
       },
     },
   },

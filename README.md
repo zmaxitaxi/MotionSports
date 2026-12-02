@@ -12,6 +12,7 @@ Wii Sports–style webcam games in the browser.
 | **Table Tennis** | 3D table + paddle · wrist aims (or WASD) · first to 7 |
 | **Tennis** | Wii-style 3D court · lean + swing (or A/D + Space) · first to 4 |
 | **Adventure Run** | Full-body jump / lean / duck (or Space / A-D / S) |
+| **Boxing** | Webcam footwork, punches, blocks, and dodges (or WASD, Space, Shift, and Left/Right) |
 
 ## Play on your Mac
 
