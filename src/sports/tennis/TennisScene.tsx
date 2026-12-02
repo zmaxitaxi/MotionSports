@@ -3,6 +3,8 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { Mii } from '../../shared/Mii'
 import type { TennisSnapshot } from './match'
 
+export type TennisView = 'solo' | 'p1' | 'p2'
+
 function Court() {
   return (
     <group>
@@ -14,7 +16,6 @@ function Court() {
         <planeGeometry args={[10.5, 22]} />
         <meshStandardMaterial color="#5fbf4a" />
       </mesh>
-      {/* baseline / sidelines */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
         <planeGeometry args={[8.2, 18]} />
         <meshStandardMaterial color="#6fd65a" />
@@ -31,7 +32,6 @@ function Court() {
           <meshStandardMaterial color="#ffffff" />
         </mesh>
       ))}
-      {/* net */}
       <mesh position={[-4.2, 0.55, 0]}>
         <boxGeometry args={[0.12, 1.1, 0.12]} />
         <meshStandardMaterial color="#2a3344" />
@@ -48,7 +48,6 @@ function Court() {
         <planeGeometry args={[8.2, 0.95]} />
         <meshStandardMaterial color="#1a2433" transparent opacity={0.55} />
       </mesh>
-      {/* back wall + trees */}
       <mesh position={[0, 1.1, -12]}>
         <boxGeometry args={[18, 2.2, 0.4]} />
         <meshStandardMaterial color="#4cae3d" />
@@ -65,7 +64,6 @@ function Court() {
           </mesh>
         </group>
       ))}
-      {/* simple stands */}
       <group position={[7.5, 0, 2]}>
         <mesh position={[0, 1.4, 0]}>
           <boxGeometry args={[3.2, 2.8, 6]} />
@@ -126,8 +124,22 @@ function Players({ snap }: { snap: TennisSnapshot }) {
   )
 }
 
-function CameraRig({ snap }: { snap: TennisSnapshot }) {
+function CameraRig({
+  snap,
+  view,
+}: {
+  snap: TennisSnapshot
+  view: TennisView
+}) {
   useFrame((state) => {
+    if (view === 'p2') {
+      const targetX = snap.rivalX * 2.2
+      state.camera.position.x += (targetX - state.camera.position.x) * 0.1
+      state.camera.position.y = 3.4
+      state.camera.position.z = 11.2
+      state.camera.lookAt(snap.ball.x * 2.2, 1.1, snap.ball.z * 6)
+      return
+    }
     const targetX = snap.playerX * 2.2
     state.camera.position.x += (targetX - state.camera.position.x) * 0.08
     state.camera.position.y = 3.4
@@ -137,13 +149,24 @@ function CameraRig({ snap }: { snap: TennisSnapshot }) {
   return null
 }
 
-export function TennisScene({ snapshot }: { snapshot: TennisSnapshot }) {
+export function TennisScene({
+  snapshot,
+  view = 'solo',
+}: {
+  snapshot: TennisSnapshot
+  view?: TennisView
+}) {
   const fog = useMemo(() => ['#9fd6ff', 18, 55] as [string, number, number], [])
+  const cam =
+    view === 'p2'
+      ? ([0, 3.4, 11.2] as [number, number, number])
+      : ([0, 3.4, -11.2] as [number, number, number])
+
   return (
     <Canvas
       shadows
-      dpr={[1, 1.5]}
-      camera={{ position: [0, 3.4, -11.2], fov: 42, near: 0.1, far: 80 }}
+      dpr={[1, 1.4]}
+      camera={{ position: cam, fov: 42, near: 0.1, far: 80 }}
     >
       <color attach="background" args={['#74c7ff']} />
       <fog attach="fog" args={fog} />
@@ -152,7 +175,7 @@ export function TennisScene({ snapshot }: { snapshot: TennisSnapshot }) {
       <directionalLight
         castShadow
         intensity={1.15}
-        position={[8, 14, -6]}
+        position={view === 'p2' ? [-8, 14, 6] : [8, 14, -6]}
         shadow-mapSize={[1024, 1024]}
       />
       <mesh position={[10, 11, -20]}>
@@ -162,7 +185,7 @@ export function TennisScene({ snapshot }: { snapshot: TennisSnapshot }) {
       <Court />
       <Players snap={snapshot} />
       <Ball snap={snapshot} />
-      <CameraRig snap={snapshot} />
+      <CameraRig snap={snapshot} view={view} />
     </Canvas>
   )
 }

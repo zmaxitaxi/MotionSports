@@ -478,6 +478,58 @@ body {
   font-size: 1.05rem;
 }
 
+.tennis-split-stage {
+  background: #1d3557;
+}
+
+.tennis-split {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  z-index: 0;
+  background: #1d3557;
+}
+
+.tennis-pane {
+  position: relative;
+  min-height: 100%;
+  overflow: hidden;
+}
+
+.tennis-pane canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.tennis-pane-label {
+  position: absolute;
+  top: 0.7rem;
+  left: 0.7rem;
+  z-index: 2;
+  font-family: Fredoka, sans-serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(78, 161, 255, 0.92);
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.tennis-pane-label-p2 {
+  background: rgba(255, 138, 61, 0.92);
+}
+
+@media (max-width: 900px) {
+  .tennis-split {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+}
+
 .wii-celebrate {
   pointer-events: none;
   position: absolute;
