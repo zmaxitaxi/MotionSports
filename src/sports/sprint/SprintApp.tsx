@@ -17,7 +17,11 @@ import {
 import { WebcamPreview } from '../../shared/WebcamPreview'
 import '../../shared/wii.css'
 import { FINISH_M } from './constants'
-import { createStrideRecognizer, type StrideRecognizer } from './motion'
+import {
+  createStrideRecognizer,
+  legsVisible,
+  type StrideRecognizer,
+} from './motion'
 import {
   createSprintOnlineSession,
   type OnlineMessage,
@@ -99,7 +103,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
   const [countdown, setCountdown] = useState(3)
   const [snapshot, setSnapshot] = useState<SprintSnapshot>(emptySprintSnapshot())
   const [hint, setHint] = useState(
-    'Run in place — arms and legs both count — or use A / D.',
+    'Run in place with your legs in frame — hands alone won’t move you. Or use A / D.',
   )
   const [inputMode, setInputMode] = useState<InputMode>('camera')
   const [tracking, setTracking] = useState<TrackingState>('off')
@@ -149,7 +153,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     rebuildRace(style)
     playCue('click')
     if (style === 'solo') {
-      setHint('Solo dash — full-body run in place against two CPU runners.')
+      setHint('Solo dash — legs must be visible; run in place against two CPU runners.')
     } else if (style === 'local2') {
       setHint('Same webcam: stand left (P1) and right (P2) — or A/D vs J/L.')
     } else {
@@ -295,7 +299,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
         } else {
           setHint(
             inputMode === 'camera'
-              ? 'Pump left, then right — like running in place!'
+              ? 'Lift left and right legs — like running in place!'
               : 'Alternate A and D. Keep a steady cadence.',
           )
         }
@@ -320,22 +324,36 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
           cameraRef.current.video,
           now,
         )
-        setTracking(multi.tracking)
-        setOverlayJoints(trackerRef.current.getOverlayJoints())
+        const joints = trackerRef.current.getOverlayJoints()
+        setOverlayJoints(joints)
+        const primary = multi.players[0]?.frame
+        const legsOk = primary ? legsVisible(primary) : false
+        // Hands-only is not enough — require legs in frame for sprint tracking.
+        setTracking(
+          multi.tracking === 'ready' && !legsOk ? 'acquiring' : multi.tracking,
+        )
         if (phase === 'racing' && inputMode === 'camera') {
           if (playStyle === 'local2' && multi.players.length >= 2) {
-            const s1 = recognizer.current.update(multi.players[0]!.frame)
-            if (s1) registerStride('player', s1.side, s1.tMs)
-            const s2 = p2Recognizer.current.update(multi.players[1]!.frame)
-            if (s2) registerStride('player2', s2.side, s2.tMs)
+            const p1 = multi.players[0]!.frame
+            const p2 = multi.players[1]!.frame
+            if (legsVisible(p1)) {
+              const s1 = recognizer.current.update(p1)
+              if (s1) registerStride('player', s1.side, s1.tMs)
+            }
+            if (legsVisible(p2)) {
+              const s2 = p2Recognizer.current.update(p2)
+              if (s2) registerStride('player2', s2.side, s2.tMs)
+            }
           } else {
             const who: HumanId =
               onlineRoleRef.current === 'guest' ? 'player2' : 'player'
             const motion =
               multi.players[0]?.frame ??
               trackerRef.current.update(cameraRef.current.video, now)
-            const stride = recognizer.current.update(motion)
-            if (stride) registerStride(who, stride.side, stride.tMs)
+            if (legsVisible(motion)) {
+              const stride = recognizer.current.update(motion)
+              if (stride) registerStride(who, stride.side, stride.tMs)
+            }
           }
         }
       }
@@ -513,8 +531,8 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       setTracking('acquiring')
       setHint(
         width
-          ? 'Calibrated — step back so we see legs, then run in place.'
-          : 'Camera on — stand so arms and legs are visible, then run in place.',
+          ? 'Calibrated — step back until both legs show, then run in place.'
+          : 'Camera on — step back so both legs are visible (hands alone won’t count).',
       )
     } catch (error) {
       const message =
@@ -587,7 +605,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       playStyle === 'local2'
         ? 'Same webcam rematch — stand left (P1) and right (P2).'
         : inputMode === 'camera'
-          ? 'Step back so legs show, then run in place (arms + legs).'
+          ? 'Step back so both legs show, then run in place — not just arm pumps.'
           : 'Alternate A and D. Keep a steady cadence.',
     )
   }
@@ -620,7 +638,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
             <h1>Sprint</h1>
-            <p className="wii-tagline">{FINISH_M} m · Pump hard, go fast.</p>
+            <p className="wii-tagline">{FINISH_M} m · Full body · legs drive it</p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
                 ← Sports Plaza
@@ -696,8 +714,10 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
               poseCount={playStyle === 'local2' ? 2 : 1}
               tip={
                 playStyle === 'local2'
-                  ? 'P1 left · P2 right'
-                  : 'Run in place'
+                  ? 'P1 left · P2 right · show legs'
+                  : tracking === 'acquiring'
+                    ? 'Step back — show both legs'
+                    : 'Run in place with legs'
               }
             />
 
@@ -746,7 +766,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
                       ? 'Share one webcam: stand left (P1) and right (P2), or fall back to A/D vs J/L.'
                       : playStyle === 'online'
                         ? 'Host shares a room code. Each Mac keeps its own camera; only strides sync.'
-                        : 'Pump hard — speed jumps with your cadence.'}
+                        : 'Step back so legs show — hand pumps alone won’t move you.'}
                   </p>
 
                   {playStyle === 'online' && (

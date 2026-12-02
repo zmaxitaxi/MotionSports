@@ -17,7 +17,7 @@ const SPORTS: Array<{
   {
     id: 'sprint',
     title: 'Sprint',
-    blurb: '200 m · full-body run (arms + legs)',
+    blurb: '200 m · full-body run (legs required)',
     accent: '#4ea1ff',
   },
   {

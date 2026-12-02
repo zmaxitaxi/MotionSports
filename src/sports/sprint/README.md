@@ -1,6 +1,6 @@
 # Sprint
 
-Wii Sports–flavored 200 m race. Full-body webcam strides — arm pumps and leg lifts (or **A** / **D**) drive your runner.
+Wii Sports–flavored 200 m race. Full-body webcam strides from **leg lifts only** — hand pumps alone do not count (keyboard **A** / **D** still works).
 
 ## Play
 

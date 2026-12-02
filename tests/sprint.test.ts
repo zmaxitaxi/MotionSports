@@ -1,20 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { createStrideRecognizer } from '../src/sports/sprint/motion'
+import {
+  createStrideRecognizer,
+  legsVisible,
+} from '../src/sports/sprint/motion'
 import { createSprintRace } from '../src/sports/sprint/race'
 import {
   DEMO_CALIBRATION,
   frameAt,
+  legFrameAt,
   legStrideCycle,
   runFrames,
   strideCycle,
 } from './fixtures'
 
 describe('createStrideRecognizer', () => {
-  it('accepts alternating sides and ignores same-side repeats', () => {
+  it('ignores arm-only pumps and requires legs', () => {
     const recognizer = createStrideRecognizer(DEMO_CALIBRATION)
     const left = strideCycle(0, 'left')
-    const sameLeft = strideCycle(250, 'left')
     const right = strideCycle(500, 'right')
+    const hits = [
+      ...runFrames(recognizer.update, left),
+      ...runFrames(recognizer.update, right),
+    ].filter(Boolean)
+    expect(hits).toHaveLength(0)
+  })
+
+  it('accepts alternating leg lifts and ignores same-side repeats', () => {
+    const recognizer = createStrideRecognizer(DEMO_CALIBRATION)
+    const left = legStrideCycle(0, 'left')
+    const sameLeft = legStrideCycle(250, 'left')
+    const right = legStrideCycle(500, 'right')
 
     const first = runFrames(recognizer.update, left).filter(Boolean)
     const blocked = runFrames(recognizer.update, sameLeft).filter(Boolean)
@@ -27,19 +42,19 @@ describe('createStrideRecognizer', () => {
     expect(second[0]).toMatchObject({ side: 'right' })
   })
 
-  it('does not re-fire while a wrist stays high', () => {
+  it('does not re-fire while a leg stays high', () => {
     const recognizer = createStrideRecognizer(DEMO_CALIBRATION)
-    const rise = DEMO_CALIBRATION.swing.range * 0.4
-    const speed = DEMO_CALIBRATION.swing.referenceSpeed * 0.7
-    const low = 0.55
+    const rise = DEMO_CALIBRATION.swing.range * 0.35
+    const speed = DEMO_CALIBRATION.swing.referenceSpeed * 0.65
+    const low = 0.82
     const high = low - rise
     const frames = [
-      frameAt(0, { y: low, vy: 0 }, { y: low, vy: 0 }),
-      frameAt(50, { y: low, vy: 0 }, { y: low, vy: 0 }),
-      frameAt(100, { y: high, vy: -speed }, { y: low, vy: 0 }),
-      frameAt(150, { y: high, vy: -speed }, { y: low, vy: 0 }),
-      frameAt(200, { y: high, vy: -speed }, { y: low, vy: 0 }),
-      frameAt(250, { y: high, vy: -speed }, { y: low, vy: 0 }),
+      legFrameAt(0, { y: low, vy: 0 }, { y: low, vy: 0 }),
+      legFrameAt(50, { y: low, vy: 0 }, { y: low, vy: 0 }),
+      legFrameAt(100, { y: high, vy: -speed }, { y: low, vy: 0 }),
+      legFrameAt(150, { y: high, vy: -speed }, { y: low, vy: 0 }),
+      legFrameAt(200, { y: high, vy: -speed }, { y: low, vy: 0 }),
+      legFrameAt(250, { y: high, vy: -speed }, { y: low, vy: 0 }),
     ]
     const hits = runFrames(recognizer.update, frames).filter(Boolean)
     expect(hits).toHaveLength(1)
@@ -67,38 +82,31 @@ describe('createStrideRecognizer', () => {
 
   it('clears detectors on occlusion / lost tracking', () => {
     const recognizer = createStrideRecognizer(DEMO_CALIBRATION)
-    const rise = DEMO_CALIBRATION.swing.range * 0.4
-    const speed = DEMO_CALIBRATION.swing.referenceSpeed * 0.7
-    const low = 0.55
-
-    recognizer.update(frameAt(0, { y: low, vy: 0 }, { y: low, vy: 0 }))
-    recognizer.update(
-      frameAt(
-        50,
-        { y: low - rise * 0.5, vy: -speed * 0.2 },
-        { y: low, vy: 0 },
-      ),
-    )
+    const leftPrep = legStrideCycle(0, 'left').slice(0, 2)
+    runFrames(recognizer.update, leftPrep)
     expect(
-      recognizer.update(
-        frameAt(100, { y: low, vy: 0 }, { y: low, vy: 0 }, 'lost'),
-      ),
+      recognizer.update({
+        ...leftPrep[0]!,
+        tMs: 100,
+        tracking: 'lost',
+      }),
     ).toBeNull()
 
-    const hits = runFrames(recognizer.update, strideCycle(200, 'left')).filter(
-      Boolean,
-    )
+    const hits = runFrames(
+      recognizer.update,
+      legStrideCycle(200, 'left'),
+    ).filter(Boolean)
     expect(hits).toHaveLength(1)
   })
 
   it.each([15, 20] as const)(
-    'emits strides from %s Hz synthetic input',
+    'emits strides from %s Hz synthetic leg input',
     (hz) => {
       const recognizer = createStrideRecognizer(DEMO_CALIBRATION)
-      const left = strideCycle(0, 'left', DEMO_CALIBRATION, hz)
+      const left = legStrideCycle(0, 'left', DEMO_CALIBRATION, hz)
       const gap = 1000 / hz
       const rightStart = left[left.length - 1]!.tMs + Math.max(120, gap * 3)
-      const right = strideCycle(rightStart, 'right', DEMO_CALIBRATION, hz)
+      const right = legStrideCycle(rightStart, 'right', DEMO_CALIBRATION, hz)
       const hits = [
         ...runFrames(recognizer.update, left),
         ...runFrames(recognizer.update, right),
@@ -126,6 +134,13 @@ describe('createStrideRecognizer', () => {
     expect(hits).toHaveLength(2)
     expect(hits[0]).toMatchObject({ side: 'left' })
     expect(hits[1]).toMatchObject({ side: 'right' })
+  })
+
+  it('reports legsVisible only when ankles/knees are present', () => {
+    expect(legsVisible(frameAt(0, { y: 0.5, vy: 0 }, { y: 0.5, vy: 0 }))).toBe(
+      false,
+    )
+    expect(legsVisible(legStrideCycle(0, 'left')[0]!)).toBe(true)
   })
 })
 

@@ -8,10 +8,7 @@ type PeakDetector = {
   armed: boolean
 }
 
-const RISE_FRACTION = 0.28
-const SPEED_FRACTION = 0.32
-const FALL_FRACTION = 0.16
-/** Legs move a bit less in-frame than arm pumps — slightly looser lift. */
+/** Legs move less in-frame than old arm pumps — slightly looser lift. */
 const LEG_RISE_FRACTION = 0.2
 const LEG_SPEED_FRACTION = 0.26
 const LEG_FALL_FRACTION = 0.12
@@ -24,29 +21,21 @@ function freshDetector(): PeakDetector {
   return { low: null, peak: null, armed: true }
 }
 
-type LimbSample = {
+type LegSample = {
   height: number
   upSpeed: number
-  confidence: number
 }
 
 /**
- * Pose → stride recognizer. Full-body: arm pumps (wrists) and
- * running-in-place leg lifts (ankles, with knee fallback).
+ * Pose → stride recognizer. Legs only (ankles, knee fallback).
+ * Hand/arm pumps do not count — step back so the camera sees your legs.
  * Screen coordinates (y grows downward), so "up" is -y.
  */
 export function createStrideRecognizer(profile: Calibration) {
-  const armRise = RISE_FRACTION * profile.swing.range
-  const armSpeed = SPEED_FRACTION * profile.swing.referenceSpeed
-  const armFall = FALL_FRACTION * profile.swing.range
   const legRise = LEG_RISE_FRACTION * profile.swing.range
   const legSpeed = LEG_SPEED_FRACTION * profile.swing.referenceSpeed
   const legFall = LEG_FALL_FRACTION * profile.swing.range
 
-  let wrists: Record<Side, PeakDetector> = {
-    left: freshDetector(),
-    right: freshDetector(),
-  }
   let legs: Record<Side, PeakDetector> = {
     left: freshDetector(),
     right: freshDetector(),
@@ -56,7 +45,6 @@ export function createStrideRecognizer(profile: Calibration) {
   let lastKeyMs = -Infinity
 
   function clearDetectors() {
-    wrists = { left: freshDetector(), right: freshDetector() }
     legs = { left: freshDetector(), right: freshDetector() }
   }
 
@@ -74,21 +62,7 @@ export function createStrideRecognizer(profile: Calibration) {
     return lastAccepted
   }
 
-  function sampleLimb(
-    frame: MotionFrame,
-    side: Side,
-    kind: 'arm' | 'leg',
-  ): LimbSample | null {
-    if (kind === 'arm') {
-      const wrist = frame.joints[side === 'left' ? 'leftWrist' : 'rightWrist']
-      if (!wrist || wrist.confidence < MIN_CONFIDENCE) return null
-      return {
-        height: -wrist.position.y,
-        upSpeed: -wrist.velocity.y,
-        confidence: wrist.confidence,
-      }
-    }
-
+  function sampleLeg(frame: MotionFrame, side: Side): LegSample | null {
     const ankle = frame.joints[side === 'left' ? 'leftAnkle' : 'rightAnkle']
     const knee = frame.joints[side === 'left' ? 'leftKnee' : 'rightKnee']
     const hip = frame.joints[side === 'left' ? 'leftHip' : 'rightHip']
@@ -100,7 +74,6 @@ export function createStrideRecognizer(profile: Calibration) {
           : null
     if (!joint) return null
 
-    // Prefer absolute lift; when hips are visible, also score relative knee drive.
     let height = -joint.position.y
     let upSpeed = -joint.velocity.y
     if (hip && hip.confidence >= 0.25) {
@@ -108,18 +81,14 @@ export function createStrideRecognizer(profile: Calibration) {
       height = Math.max(height, relative)
       upSpeed = Math.max(upSpeed, -joint.velocity.y + hip.velocity.y)
     }
-    return { height, upSpeed, confidence: joint.confidence }
+    return { height, upSpeed }
   }
 
   function tickDetector(
     detector: PeakDetector,
-    sample: LimbSample | null,
-    riseThreshold: number,
-    velocityThreshold: number,
-    fallThreshold: number,
+    sample: LegSample | null,
     side: Side,
-    candidates: { side: Side; upSpeed: number; source: 'arm' | 'leg' }[],
-    source: 'arm' | 'leg',
+    candidates: { side: Side; upSpeed: number }[],
   ) {
     if (!sample) {
       Object.assign(detector, freshDetector())
@@ -130,17 +99,14 @@ export function createStrideRecognizer(profile: Calibration) {
     if (detector.armed) {
       detector.low =
         detector.low === null ? height : Math.min(detector.low, height)
-      if (
-        height - detector.low >= riseThreshold &&
-        upSpeed >= velocityThreshold
-      ) {
-        candidates.push({ side, upSpeed, source })
+      if (height - detector.low >= legRise && upSpeed >= legSpeed) {
+        candidates.push({ side, upSpeed })
         detector.armed = false
         detector.peak = height
       }
     } else {
       detector.peak = Math.max(detector.peak ?? height, height)
-      if (detector.peak - height >= fallThreshold) {
+      if (detector.peak - height >= legFall) {
         detector.armed = true
         detector.low = height
         detector.peak = null
@@ -159,39 +125,12 @@ export function createStrideRecognizer(profile: Calibration) {
     }
     if (frame.tracking !== 'ready') return null
 
-    const candidates: {
-      side: Side
-      upSpeed: number
-      source: 'arm' | 'leg'
-    }[] = []
-
+    const candidates: { side: Side; upSpeed: number }[] = []
     for (const side of ['left', 'right'] as const) {
-      tickDetector(
-        wrists[side],
-        sampleLimb(frame, side, 'arm'),
-        armRise,
-        armSpeed,
-        armFall,
-        side,
-        candidates,
-        'arm',
-      )
-      tickDetector(
-        legs[side],
-        sampleLimb(frame, side, 'leg'),
-        legRise,
-        legSpeed,
-        legFall,
-        side,
-        candidates,
-        'leg',
-      )
+      tickDetector(legs[side], sampleLeg(frame, side), side, candidates)
     }
 
     if (candidates.length === 0) return null
-
-    // Strongest lift wins this frame (arm or leg). Opposite arm/leg that
-    // fire together collapse to one stride so cadence stays natural.
     candidates.sort((a, b) => b.upSpeed - a.upSpeed)
     for (const candidate of candidates) {
       const stride = accept(candidate.side, frame.tMs)
@@ -238,4 +177,15 @@ export function listenForStrideKeys(
   }
   window.addEventListener('keydown', handler)
   return () => window.removeEventListener('keydown', handler)
+}
+
+/** True when at least one leg (ankle or knee) is visible enough to sprint. */
+export function legsVisible(frame: MotionFrame): boolean {
+  const joints = [
+    frame.joints.leftAnkle,
+    frame.joints.rightAnkle,
+    frame.joints.leftKnee,
+    frame.joints.rightKnee,
+  ]
+  return joints.some((joint) => joint && joint.confidence >= MIN_CONFIDENCE)
 }
