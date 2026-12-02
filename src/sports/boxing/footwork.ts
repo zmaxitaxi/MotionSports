@@ -1,4 +1,4 @@
-import type { RingPosition } from './match.ts';
+import type { RingPosition } from './match';
 
 type Landmark = { x: number; y: number; visibility?: number };
 

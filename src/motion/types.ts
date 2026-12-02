@@ -1,7 +1,7 @@
 export type Side = 'left' | 'right'
 
 export type Joint =
-  | `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Hip' | 'Knee' | 'Ankle'}`
+  | `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Hip'}`
 
 export type Vec2 = { x: number; y: number }
 

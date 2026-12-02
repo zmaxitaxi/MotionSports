@@ -4,7 +4,6 @@ import { createCalibration } from '../motion/calibration'
 import { DEMO_CALIBRATION } from '../motion/demoProfile'
 import {
   createPoseTracker,
-  type MultiPoseResult,
   type OverlayJoint,
   type PoseTracker,
 } from '../motion/poseTracker'
@@ -15,27 +14,19 @@ export type InputMode = 'camera' | 'keyboard'
 
 type Options = {
   autoStart?: boolean
-  /** Detect up to two people for same-webcam multiplayer. */
-  dual?: boolean
   onFrame?: (frame: MotionFrame) => void
-  onMultiFrame?: (result: MultiPoseResult) => void
 }
 
 export function useMotionSession(options: Options = {}) {
-  const { autoStart = true, dual = false, onFrame, onMultiFrame } = options
+  const { autoStart = true, onFrame } = options
   const cameraRef = useRef<CameraHandle | null>(null)
   const trackerRef = useRef<PoseTracker | null>(null)
   const onFrameRef = useRef(onFrame)
-  const onMultiFrameRef = useRef(onMultiFrame)
   onFrameRef.current = onFrame
-  onMultiFrameRef.current = onMultiFrame
-  const dualRef = useRef(dual)
-  dualRef.current = dual
 
   const [profile, setProfile] = useState<Calibration>(DEMO_CALIBRATION)
   const [inputMode, setInputMode] = useState<InputMode>('camera')
   const [tracking, setTracking] = useState<TrackingState>('off')
-  const [poseCount, setPoseCount] = useState(0)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [cameraBusy, setCameraBusy] = useState(false)
   const [previewVideo, setPreviewVideo] = useState<HTMLVideoElement | null>(
@@ -51,7 +42,6 @@ export function useMotionSession(options: Options = {}) {
     setPreviewVideo(null)
     setOverlayJoints([])
     setTracking('off')
-    setPoseCount(0)
   }, [])
 
   const enableCamera = useCallback(async () => {
@@ -62,7 +52,6 @@ export function useMotionSession(options: Options = {}) {
       const camera = await connectCamera()
       const tracker = await createPoseTracker(DEMO_CALIBRATION, {
         mirrored: true,
-        maxPoses: 2,
       })
 
       let width: number | null = null
@@ -120,16 +109,10 @@ export function useMotionSession(options: Options = {}) {
         cameraRef.current
       ) {
         lastInfer = now
-        const multi = trackerRef.current.updateMulti(
-          cameraRef.current.video,
-          now,
-        )
-        setTracking(multi.tracking)
-        setPoseCount(multi.count)
+        const motion = trackerRef.current.update(cameraRef.current.video, now)
+        setTracking(motion.tracking)
         setOverlayJoints(trackerRef.current.getOverlayJoints())
-        onMultiFrameRef.current?.(multi)
-        const primary = multi.players[0]?.frame
-        if (primary) onFrameRef.current?.(primary)
+        onFrameRef.current?.(motion)
       }
       frame = requestAnimationFrame(tick)
     }
@@ -144,7 +127,6 @@ export function useMotionSession(options: Options = {}) {
     profile,
     inputMode,
     tracking,
-    poseCount,
     cameraError,
     cameraBusy,
     previewVideo,
