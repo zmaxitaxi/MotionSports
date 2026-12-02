@@ -7,6 +7,7 @@ import type { Calibration } from '../motion/types'
 import type { CameraFrame } from '../motion/camera'
 import { playCue, startSprintSound, unlockAudio } from '../shared/audio'
 import { createArcadeEngine } from '../sports/arcade/engine'
+import { PLAYER_MAX_SPEED_MPS } from '../sports/sprint/pace'
 import { SPRINT_FINISH_METRES } from '../sports/sprint/race'
 import CameraPreview from '../app/CameraPreview'
 import { arcadeSports, type PortedSport } from './arcadeSports'
@@ -86,7 +87,7 @@ export default function ArcadeGame({sport,player,mode,readPose,calibration,video
         const speed=next.runners[0].speed
         if (next.strides > last.strides) {
           const side = next.strides % 2 ? 'left' : 'right'
-          const strength = .82 + .24 * Math.min(1, speed / 14.5)
+          const strength = .82 + .24 * Math.min(1, speed / PLAYER_MAX_SPEED_MPS)
           if (!trackSound?.footstep(side, strength)) playCue('stride', strength)
         }
         if (speed-last.runners[0].speed>1 && now>=nextBoostAt) {

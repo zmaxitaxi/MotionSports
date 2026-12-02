@@ -1,9 +1,9 @@
+import { PLAYER_MAX_SPEED_MPS } from '../../core/sports/sprint/pace'
 import { opponents, type Difficulty } from '../../core/shared/difficulty'
 import { FINISH_M } from './constants'
 import type { Stride } from './motion'
 
 const DT = 1 / 60
-const MAX_SPEED = 14.5
 const SPEED_PER_CADENCE = 4.35
 const ACCEL = 9.5
 const DECEL = 6.2
@@ -213,7 +213,7 @@ export function createSprintRace(options: SprintRaceOptions = {}) {
         ? DEFAULT_CADENCE
         : cadenceState.cadence
     runner.targetSpeed = Math.min(
-      MAX_SPEED,
+      PLAYER_MAX_SPEED_MPS,
       SPEED_PER_CADENCE * effectiveCadence,
     )
   }
@@ -279,7 +279,7 @@ export function createSprintRace(options: SprintRaceOptions = {}) {
     cadenceState.lastStrideAtRaceMs = elapsedMs
     refreshHumanTarget(who)
     runner.speed = Math.min(
-      MAX_SPEED,
+      PLAYER_MAX_SPEED_MPS,
       Math.max(runner.speed, runner.targetSpeed * 0.72) + 1.35,
     )
   }

@@ -76,8 +76,8 @@ function webcam(engine: ArcadeEngine, sampleHz = 20, adjust?: (frame: CameraFram
   }
 }
 
-function workout(index: number): Pose {
-  const phase = index / 21
+function workout(index: number, strideTicks = 21): Pose {
+  const phase = index / strideTicks
   const side = Math.floor(phase) % 2 === 0 ? 'left' : 'right'
   const other = side === 'left' ? 'right' : 'left'
   const signal = Math.sin((phase % 1) * Math.PI)
@@ -137,6 +137,18 @@ describe('Sprint', () => {
     expect(result.runners[0].distance).toBe(200)
     return result
   }
+
+  it.each([15, 20])('can beat the Hard field with fast alternating camera strides at %i Hz', hz => {
+    const engine = createArcadeEngine('sprint', 'right', 'Fast runner')
+    engine.start('Hard')
+    const advance = webcam(engine, hz)
+    // One alternating stride every twelve simulation ticks (200 ms).
+    advance(660, tick => workout(tick, 12))
+    const result = state(engine, 'sprint')
+    expect(result.finished).toBe(true)
+    expect(stat(result, 'Place')).toBe('1 / 3')
+    expect(result.elapsed).toBeLessThan(10.11)
+  })
 
   it('records completed races, preserves faster times and keeps existing sport records', () => {
     savePersonalBest('Casey', 'bowling', 123)

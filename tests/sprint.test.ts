@@ -247,3 +247,24 @@ it.each(['solo', 'versus'] as const)('finishes every Hard %s CPU inside 11 secon
     expect(rival.finishTimeMs).toBeLessThanOrEqual(11000)
   }
 })
+
+it('lets a sustained fast cadence beat both Hard rivals while a slower cadence trails them', () => {
+  for (const [strideTicks, expectedPlace] of [[12, 1], [20, 3]] as const) {
+    const race = createSprintRace({ difficulty: 'Hard' })
+    race.start()
+    for (let tick = 0; tick < 1200; tick++) {
+      if (tick % strideTicks === 0) {
+        const side = tick % (2 * strideTicks) === 0 ? 'left' : 'right'
+        race.acceptStride({ side, tMs: tick * 1000 / 60 })
+      }
+      race.step()
+    }
+    const result = race.snapshot()
+    expect(result.playerFinished).toBe(true)
+    expect(result.place).toBe(expectedPlace)
+    for (const rival of result.runners.filter(runner => !runner.human)) {
+      expect(rival.finishTimeMs).toBeGreaterThan(0)
+      expect(rival.finishTimeMs).toBeLessThan(11000)
+    }
+  }
+})

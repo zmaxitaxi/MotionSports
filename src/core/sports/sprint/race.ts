@@ -1,10 +1,10 @@
+import { PLAYER_MAX_SPEED_MPS } from './pace'
 import { opponents, type Difficulty } from '../../shared/difficulty'
 import { clamp } from '../../motion/types'
 import type { Side } from '../../motion/types'
 
 export const SPRINT_FINISH_METRES = 200
 
-const MAX_SPEED = 14.5
 const SPEED_PER_CADENCE = 4.35
 const DEFAULT_CADENCE = 2.35
 const MIN_STRIDE_GAP = 0.120
@@ -55,15 +55,15 @@ export function createSprintRace(difficulty: Difficulty = 'Medium') {
     }
     strides += 1
     lastStride = { side, at: elapsed, cameraMs }
-    const target = Math.min(MAX_SPEED, cadence() * SPEED_PER_CADENCE)
-    player.speed = Math.min(MAX_SPEED, Math.max(player.speed, target * 0.72) + 1.35)
+    const target = Math.min(PLAYER_MAX_SPEED_MPS, cadence() * SPEED_PER_CADENCE)
+    player.speed = Math.min(PLAYER_MAX_SPEED_MPS, Math.max(player.speed, target * 0.72) + 1.35)
   }
 
   function step(dt: number) {
     if (player.finish !== null) return false
     for (const entrant of runners) {
       if (entrant.finish !== null) continue
-      const target = entrant === player ? Math.min(MAX_SPEED, cadence() * SPEED_PER_CADENCE)
+      const target = entrant === player ? Math.min(PLAYER_MAX_SPEED_MPS, cadence() * SPEED_PER_CADENCE)
         : elapsed >= entrant.reaction ? entrant.cruise : 0
       entrant.speed += clamp(target - entrant.speed, -6.2 * dt, 9.5 * dt)
       const travel = entrant.speed * dt
