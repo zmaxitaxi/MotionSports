@@ -18,9 +18,9 @@ export function createCalibration(options?: {
     swing: {
       readyX: 0,
       readyY: 0.08,
-      // Arm pump travel scales with body size in the frame.
-      range: Math.max(0.18, shoulderWidth * 1.15),
-      referenceSpeed: Math.max(0.7, shoulderWidth * 3.2),
+      // Slightly generous range so casual arm pumps register.
+      range: Math.max(0.16, shoulderWidth * 0.95),
+      referenceSpeed: Math.max(0.55, shoulderWidth * 2.4),
     },
   }
 }

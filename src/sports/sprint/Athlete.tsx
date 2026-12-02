@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import type { Group } from 'three'
+import { TRACK_SCALE } from './constants'
 
 type AthleteProps = {
   color: string
@@ -12,9 +13,7 @@ type AthleteProps = {
   finished: boolean
 }
 
-const TRACK_SCALE = 0.42
-
-/** Chubby Mii-style runner for the Wii Sports track. */
+/** Chubby Mii-style runner facing the finish line (-Z). */
 export function Athlete({
   color,
   accent,
@@ -31,6 +30,9 @@ export function Athlete({
     if (!group.current) return
     group.current.position.x = laneX
     group.current.position.z = -distance * TRACK_SCALE
+    // Face the finish line (travel direction is -Z).
+    group.current.rotation.y = Math.PI
+
     if (!finished && speed > 0.15) {
       phase.current += delta * (2.6 + speed * 0.6)
     }
@@ -49,23 +51,19 @@ export function Athlete({
   })
 
   return (
-    <group ref={group} position={[laneX, 0.95, 0]}>
-      {/* Body */}
+    <group ref={group} position={[laneX, 0.95, 0]} rotation={[0, Math.PI, 0]}>
       <mesh position={[0, 0.42, 0]} castShadow>
         <capsuleGeometry args={[0.34, 0.55, 6, 10]} />
         <meshStandardMaterial color={color} roughness={0.55} />
       </mesh>
-      {/* Head */}
       <mesh position={[0, 1.18, 0.02]} castShadow>
         <sphereGeometry args={[0.32, 20, 20]} />
         <meshStandardMaterial color={skin} roughness={0.45} />
       </mesh>
-      {/* Hair / hat disk */}
       <mesh position={[0, 1.38, 0]}>
         <sphereGeometry args={[0.28, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <meshStandardMaterial color={accent} />
       </mesh>
-      {/* Eyes */}
       <mesh position={[-0.1, 1.2, 0.28]}>
         <sphereGeometry args={[0.05, 10, 10]} />
         <meshStandardMaterial color="#1d2430" />
@@ -74,7 +72,6 @@ export function Athlete({
         <sphereGeometry args={[0.05, 10, 10]} />
         <meshStandardMaterial color="#1d2430" />
       </mesh>
-      {/* Smile */}
       <mesh position={[0, 1.08, 0.3]} rotation={[0.2, 0, 0]}>
         <torusGeometry args={[0.08, 0.018, 8, 12, Math.PI]} />
         <meshStandardMaterial color="#c45b4a" />

@@ -1,7 +1,7 @@
+import { FINISH_M } from './constants'
 import type { Stride } from './motion'
 
 const DT = 1 / 60
-const FINISH_M = 100
 const MAX_SPEED = 10.9
 const SPEED_PER_CADENCE = 2.65
 const ACCEL = 4.6

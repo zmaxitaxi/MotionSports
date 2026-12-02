@@ -8,13 +8,13 @@ type WristDetector = {
   armed: boolean
 }
 
-const RISE_FRACTION = 0.32
-const SPEED_FRACTION = 0.45
-const FALL_FRACTION = 0.2
+const RISE_FRACTION = 0.28
+const SPEED_FRACTION = 0.32
+const FALL_FRACTION = 0.16
 const MIN_GAP_MS = 120
 const MAX_GAP_MS = 650
-const MIN_CONFIDENCE = 0.6
-const STALE_MS = 150
+const MIN_CONFIDENCE = 0.4
+const STALE_MS = 280
 
 function freshDetector(): WristDetector {
   return { low: null, peak: null, armed: true }
@@ -61,24 +61,34 @@ export function createStrideRecognizer(profile: Calibration) {
       lastFrameMs !== null && frame.tMs - lastFrameMs > STALE_MS
     lastFrameMs = frame.tMs
 
+    if (stale || frame.tracking === 'lost') {
+      clearWrists()
+      return null
+    }
+    if (frame.tracking !== 'ready') return null
+
     const leftJoint = frame.joints.leftWrist
     const rightJoint = frame.joints.rightWrist
+
+    // Keep the other wrist's detector when only one briefly drops out.
+    if (!leftJoint || leftJoint.confidence < MIN_CONFIDENCE) {
+      wrists.left = freshDetector()
+    }
+    if (!rightJoint || rightJoint.confidence < MIN_CONFIDENCE) {
+      wrists.right = freshDetector()
+    }
     if (
-      stale ||
-      frame.tracking !== 'ready' ||
-      !leftJoint ||
-      !rightJoint ||
-      leftJoint.confidence < MIN_CONFIDENCE ||
-      rightJoint.confidence < MIN_CONFIDENCE
+      (!leftJoint || leftJoint.confidence < MIN_CONFIDENCE) &&
+      (!rightJoint || rightJoint.confidence < MIN_CONFIDENCE)
     ) {
-      clearWrists()
       return null
     }
 
     const candidates: { side: Side; upSpeed: number }[] = []
     for (const side of ['left', 'right'] as const) {
       const point = side === 'left' ? leftJoint : rightJoint
-      // Screen y grows downward, so up is negative y.
+      if (!point || point.confidence < MIN_CONFIDENCE) continue
+
       const height = -point.position.y
       const upSpeed = -point.velocity.y
       const detector = wrists[side]
@@ -112,7 +122,6 @@ export function createStrideRecognizer(profile: Calibration) {
     return null
   }
 
-  /** Keyboard: A → left, D → right. Ignores OS key-repeat bursts. */
   function keyStride(side: Side, tMs: number, repeat = false): Stride | null {
     if (repeat) return null
     if (tMs - lastKeyMs < 8) return null
@@ -120,7 +129,6 @@ export function createStrideRecognizer(profile: Calibration) {
     return accept(side, tMs)
   }
 
-  /** Alias used by the standalone UI. */
   function keydown(side: Side, tMs: number, repeat = false): Stride | null {
     return keyStride(side, tMs, repeat)
   }
@@ -137,7 +145,6 @@ export function createStrideRecognizer(profile: Calibration) {
 
 export type StrideRecognizer = ReturnType<typeof createStrideRecognizer>
 
-/** Hooks A/D up to the recognizer. Returns a disposer. */
 export function listenForStrideKeys(
   recognizer: StrideRecognizer,
   onStride: (stride: Stride) => void,

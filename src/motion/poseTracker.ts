@@ -8,7 +8,6 @@ import type { Calibration, Joint, MotionFrame, Vec2 } from './types'
 const WASM_ROOT = '/vision/wasm'
 const MODEL_PATH = '/vision/pose_landmarker_lite.task'
 
-// MediaPipe Pose landmark indices
 const IDX = {
   leftShoulder: 11,
   rightShoulder: 12,
@@ -22,9 +21,17 @@ type JointKey = keyof typeof IDX
 
 type PrevJoint = { position: Vec2; tMs: number }
 
+export type OverlayJoint = {
+  name: JointKey
+  x: number
+  y: number
+  confidence: number
+}
+
 export type PoseTracker = {
   update: (video: HTMLVideoElement, tMs: number) => MotionFrame
   measureShoulderWidth: (video: HTMLVideoElement, tMs: number) => number | null
+  getOverlayJoints: () => OverlayJoint[]
   close: () => void
 }
 
@@ -56,9 +63,9 @@ export async function createPoseTracker(
   const landmarkerOptions = {
     runningMode: 'VIDEO' as const,
     numPoses: 1,
-    minPoseDetectionConfidence: 0.5,
-    minPosePresenceConfidence: 0.5,
-    minTrackingConfidence: 0.5,
+    minPoseDetectionConfidence: 0.45,
+    minPosePresenceConfidence: 0.45,
+    minTrackingConfidence: 0.45,
   }
   let landmarker: PoseLandmarker
   try {
@@ -75,17 +82,32 @@ export async function createPoseTracker(
 
   const prev: Partial<Record<Joint, PrevJoint>> = {}
   let readyFrames = 0
+  let overlay: OverlayJoint[] = []
 
   function readJoints(landmarks: NormalizedLandmark[], tMs: number) {
     const joints: MotionFrame['joints'] = {}
-    let missingRequired = false
+    const nextOverlay: OverlayJoint[] = []
+    let visibleWrists = 0
 
     for (const key of Object.keys(IDX) as JointKey[]) {
       const point = landmarkPoint(landmarks[IDX[key]], mirrored)
       const joint = key as Joint
-      if (!point || point.confidence < 0.35) {
-        if (key === 'leftWrist' || key === 'rightWrist') missingRequired = true
-        continue
+      if (!point) continue
+
+      nextOverlay.push({
+        name: key,
+        x: point.position.x,
+        y: point.position.y,
+        confidence: point.confidence,
+      })
+
+      if (point.confidence < 0.25) continue
+
+      if (
+        (key === 'leftWrist' || key === 'rightWrist') &&
+        point.confidence >= 0.35
+      ) {
+        visibleWrists += 1
       }
 
       const previous = prev[joint]
@@ -105,12 +127,14 @@ export async function createPoseTracker(
       }
     }
 
-    return { joints, missingRequired }
+    overlay = nextOverlay
+    return { joints, visibleWrists }
   }
 
   function update(video: HTMLVideoElement, tMs: number): MotionFrame {
     if (video.readyState < 2) {
       readyFrames = 0
+      overlay = []
       return { tMs, tracking: 'acquiring', joints: {} }
     }
 
@@ -118,11 +142,12 @@ export async function createPoseTracker(
     const pose = result.landmarks[0]
     if (!pose) {
       readyFrames = 0
+      overlay = []
       return { tMs, tracking: 'lost', joints: {} }
     }
 
-    const { joints, missingRequired } = readJoints(pose, tMs)
-    if (missingRequired) {
+    const { joints, visibleWrists } = readJoints(pose, tMs)
+    if (visibleWrists < 1) {
       readyFrames = 0
       return { tMs, tracking: 'acquiring', joints }
     }
@@ -130,7 +155,7 @@ export async function createPoseTracker(
     readyFrames += 1
     return {
       tMs,
-      tracking: readyFrames >= 3 ? 'ready' : 'acquiring',
+      tracking: readyFrames >= 2 ? 'ready' : 'acquiring',
       joints,
     }
   }
@@ -148,8 +173,8 @@ export async function createPoseTracker(
     if (
       !left ||
       !right ||
-      left.confidence < 0.5 ||
-      right.confidence < 0.5
+      left.confidence < 0.45 ||
+      right.confidence < 0.45
     ) {
       return null
     }
@@ -162,6 +187,7 @@ export async function createPoseTracker(
   return {
     update,
     measureShoulderWidth,
+    getOverlayJoints: () => overlay,
     close: () => landmarker.close(),
   }
 }

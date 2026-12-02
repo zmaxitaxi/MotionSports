@@ -1,5 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Athlete } from './Athlete'
+import { FINISH_M, TRACK_LENGTH, TRACK_SCALE } from './constants'
 import type { SprintSnapshot } from './race'
 
 type SprintSceneProps = {
@@ -7,8 +8,6 @@ type SprintSceneProps = {
 }
 
 const LANE_X = { rivalA: -2.1, player: 0, rivalB: 2.1 } as const
-const TRACK_SCALE = 0.42
-const TRACK_LENGTH = 100 * TRACK_SCALE
 
 function Cloud({
   position,
@@ -35,6 +34,58 @@ function Cloud({
   )
 }
 
+function FinishArch() {
+  const z = -TRACK_LENGTH
+  return (
+    <group position={[0, 0, z]}>
+      <mesh position={[-3.4, 2.2, 0]}>
+        <boxGeometry args={[0.28, 4.4, 0.28]} />
+        <meshStandardMaterial color="#ffffff" />
+      </mesh>
+      <mesh position={[3.4, 2.2, 0]}>
+        <boxGeometry args={[0.28, 4.4, 0.28]} />
+        <meshStandardMaterial color="#ffffff" />
+      </mesh>
+      <mesh position={[0, 4.3, 0]}>
+        <boxGeometry args={[7.2, 0.55, 0.35]} />
+        <meshStandardMaterial color="#ff8a3d" />
+      </mesh>
+      <mesh position={[0, 4.3, 0.22]}>
+        <boxGeometry args={[4.4, 0.28, 0.08]} />
+        <meshStandardMaterial color="#ffd84d" />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+        <planeGeometry args={[6.8, 0.45]} />
+        <meshStandardMaterial color="#ffffff" />
+      </mesh>
+    </group>
+  )
+}
+
+function DistancePosts() {
+  return (
+    <group>
+      {Array.from({ length: 10 }, (_, i) => {
+        const meters = (i + 1) * 10
+        const z = -meters * TRACK_SCALE
+        const isFinish = meters === FINISH_M
+        return (
+          <group key={meters} position={[3.7, 0, z]}>
+            <mesh position={[0, 0.55, 0]}>
+              <boxGeometry args={[0.12, 1.1, 0.12]} />
+              <meshStandardMaterial color="#ffffff" />
+            </mesh>
+            <mesh position={[0.35, 1.05, 0]}>
+              <boxGeometry args={[0.7, 0.38, 0.08]} />
+              <meshStandardMaterial color={isFinish ? '#ff8a3d' : '#4ea1ff'} />
+            </mesh>
+          </group>
+        )
+      })}
+    </group>
+  )
+}
+
 function Track() {
   return (
     <group>
@@ -43,7 +94,7 @@ function Track() {
         position={[0, -0.02, -TRACK_LENGTH / 2]}
         receiveShadow
       >
-        <planeGeometry args={[40, TRACK_LENGTH + 30]} />
+        <planeGeometry args={[44, TRACK_LENGTH + 34]} />
         <meshStandardMaterial color="#7ed957" />
       </mesh>
       <mesh
@@ -68,14 +119,7 @@ function Track() {
         <planeGeometry args={[6.6, 0.22]} />
         <meshStandardMaterial color="#ffd84d" />
       </mesh>
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.02, -TRACK_LENGTH]}
-      >
-        <planeGeometry args={[6.6, 0.28]} />
-        <meshStandardMaterial color="#ffffff" />
-      </mesh>
-      {Array.from({ length: 10 }, (_, i) => (
+      {Array.from({ length: 9 }, (_, i) => (
         <mesh
           key={i}
           rotation={[-Math.PI / 2, 0, 0]}
@@ -85,6 +129,8 @@ function Track() {
           <meshStandardMaterial color="#ffffff" transparent opacity={0.55} />
         </mesh>
       ))}
+      <FinishArch />
+      <DistancePosts />
     </group>
   )
 }
@@ -93,7 +139,7 @@ function Skyfield() {
   return (
     <>
       <color attach="background" args={['#74c7ff']} />
-      <fog attach="fog" args={['#9fd6ff', 22, 78]} />
+      <fog attach="fog" args={['#9fd6ff', 24, 90]} />
       <ambientLight intensity={0.85} />
       <hemisphereLight args={['#b8e4ff', '#8fd46a', 0.55]} />
       <directionalLight
@@ -108,7 +154,7 @@ function Skyfield() {
       </mesh>
       <Cloud position={[-8, 9, -28]} scale={1.4} />
       <Cloud position={[7, 10, -34]} scale={1.1} />
-      <Cloud position={[0, 11, -46]} scale={1.7} />
+      <Cloud position={[0, 11, -52]} scale={1.7} />
     </>
   )
 }
@@ -118,9 +164,9 @@ function CameraRig({ playerDistance }: { playerDistance: number }) {
   useFrame(() => {
     const targetZ = -playerDistance * TRACK_SCALE
     camera.position.x += (0 - camera.position.x) * 0.08
-    camera.position.y += (5.2 - camera.position.y) * 0.08
-    camera.position.z += (targetZ + 7.8 - camera.position.z) * 0.12
-    camera.lookAt(0, 1.2, targetZ - 4)
+    camera.position.y += (5.4 - camera.position.y) * 0.08
+    camera.position.z += (targetZ + 8.2 - camera.position.z) * 0.12
+    camera.lookAt(0, 1.25, targetZ - 5)
   })
   return null
 }
@@ -138,10 +184,10 @@ export function SprintScene({ snapshot }: SprintSceneProps) {
       shadows
       dpr={[1, 1.5]}
       camera={{
-        position: [0, 5.2, 7.8],
+        position: [0, 5.4, 8.2],
         fov: 42,
         near: 0.1,
-        far: 120,
+        far: 140,
       }}
     >
       <Skyfield />
