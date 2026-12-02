@@ -23,7 +23,7 @@ const makePlayer = (slot: number): Player => ({
 })
 const profileKey = (player: Player) => player.id + ':' + player.name.normalize('NFKC').toLocaleLowerCase() + ':' + player.dominantHand
 const tutorial: Record<Sport, string[]> = {
-  bowling: ['Use the five seconds to move your throwing hand left or right and aim.', 'Hold your hand inside the ring, then swing back to load.', 'Swing forward and up to release. A faster swing rolls the ball faster.'],
+  bowling: ['Use the five seconds to move your throwing hand left or right and aim.', 'Hold your hand inside the ring, then swing back to load.', 'Swing forward and up to release. Snap your wrist left or right at release to hook the ball.'],
   archery: ['Hold your drawing hand anywhere inside the ring to start.', 'Aim with one hand. Pinch thumb and index finger on the other and draw back.', 'When the grip locks, separate thumb and index finger to shoot.'],
 }
 
@@ -332,7 +332,7 @@ export default function App() {
         <h1 className="screen-heading">{SPORTS[turn.sport]}</h1>
         <TutorialVisual sport={turn.sport} variant={turn.player.avatar} />
         {mode === 'camera' ? <ol className="tutorial-steps">{tutorial[turn.sport].map(instruction => <li key={instruction}>{instruction}</li>)}</ol>
-          : <p>Use the arrow keys to aim. Hold and release Space to launch.</p>}
+          : <p>Use the arrow keys to aim. {turn.sport === 'bowling' && 'Use A or D to add hook. '}Hold and release Space to launch.</p>}
         <div className="actions">
           <button type="button" className="button button-primary" onClick={() => beginTurn(turn)}>Ready <ArrowRight size={18} /></button>
           <button type="button" className="button button-text" onClick={backToArcade}>Back to arcade</button>

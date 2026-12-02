@@ -13,7 +13,8 @@ function records(): Record<string, number> {
 }
 
 function recordKey(name: string, sport: Sport) {
-  return sport + ':' + name.normalize('NFKC').trim().toLocaleLowerCase()
+  const event = sport === 'bowling' ? 'bowling-10' : sport
+  return event + ':' + name.normalize('NFKC').trim().toLocaleLowerCase()
 }
 
 export function personalBest(name: string, sport: Sport): number | null {

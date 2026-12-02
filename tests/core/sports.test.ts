@@ -1,16 +1,25 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { arrowFlight, ringScore, TARGET } from '../../src/core/sports/archery/physics'
 import { addDelivery, bowlingCard } from '../../src/core/sports/bowling/scoring'
-import { createBowlingWorld, GUTTER_CENTER_X, loadRapier } from '../../src/core/sports/bowling/physics'
+import { BALL_START_Z, bowlingPathX, createBowlingWorld, GUTTER_CENTER_X, loadRapier } from '../../src/core/sports/bowling/physics'
+import { createRound } from '../../src/core/app/round'
+import { ScoreOverlay } from '../../src/core/visuals/ScoreOverlay'
+import { personalBest, savePersonalBest } from '../../src/core/shared/records'
 import { matchReducer, newMatch, standings } from '../../src/core/championship/match'
 import type { Player, TurnScore } from '../../src/core/championship/match'
 
-describe('three-frame bowling score', () => {
-  it('credits all strikes and final fill balls', () => {
-    const card = bowlingCard([10, 10, 10, 10, 10])
+describe('ten-frame bowling score', () => {
+  it('scores 300 for a perfect game of twelve strikes', () => {
+    const rolls = Array(12).fill(10)
+    const card = bowlingCard(rolls)
     expect(card.complete).toBe(true)
-    expect(card.total).toBe(90)
-    expect(card.frames.map(({ marks }) => marks)).toEqual([['X'], ['X'], ['X', 'X', 'X']])
+    expect(card.total).toBe(300)
+    expect(card.frames).toHaveLength(10)
+    expect(card.frames.slice(0, 9).every(({ marks }) => marks.join('') === 'X')).toBe(true)
+    expect(card.frames[9].marks).toEqual(['X', 'X', 'X'])
+    expect(() => addDelivery(rolls, 0)).toThrow(RangeError)
   })
 
   it('keeps a strike pending until the next two deliveries', () => {
@@ -19,10 +28,80 @@ describe('three-frame bowling score', () => {
   })
 
   it('keeps standing pins for a non-strike fill and reracks for a spare', () => {
-    expect(bowlingCard([2, 3, 4, 5, 10, 7]).rack).toEqual({ fresh: false, standing: 3 })
-    expect(bowlingCard([2, 3, 4, 5, 10, 10]).rack).toEqual({ fresh: true, standing: 10 })
-    expect(bowlingCard([2, 3, 4, 5, 7, 3]).rack).toEqual({ fresh: true, standing: 10 })
-    expect(() => addDelivery([2, 3, 4, 5, 10, 7], 4)).toThrow(RangeError)
+    const firstNine = Array.from({ length: 9 }, () => [2, 3]).flat()
+    expect(bowlingCard([...firstNine, 10, 7]).rack).toEqual({ fresh: false, standing: 3 })
+    expect(bowlingCard([...firstNine, 10, 10]).rack).toEqual({ fresh: true, standing: 10 })
+    expect(bowlingCard([...firstNine, 7, 3]).rack).toEqual({ fresh: true, standing: 10 })
+    expect(bowlingCard([...firstNine, 10, 7, 3]).frames[9].marks).toEqual(['X', '7', '/'])
+    expect(bowlingCard([...firstNine, 9, 0]).total).toBe(54)
+    expect(bowlingCard([...firstNine, 9, 0]).complete).toBe(true)
+    expect(() => addDelivery([...firstNine, 10, 7], 4)).toThrow(RangeError)
+  })
+
+  it('starts the avatar recap once per frame and finishes after tenth-frame fill balls', async () => {
+    const rolls = [0, 10, 6, 1, ...Array(7).fill(10), 10, 7, 3]
+    let delivered = 0
+    const world = createBowlingWorld(await loadRapier())
+    const speak = vi.fn()
+    vi.stubGlobal('window', { speechSynthesis: { speak, getVoices: () => [{ localService: true, lang: 'en-US' }] } })
+    vi.stubGlobal('SpeechSynthesisUtterance', class {
+      readonly text: string
+      constructor(text: string) { this.text = text }
+    })
+    try {
+      const finish = vi.fn()
+      const round = createRound('bowling', 14, { ...world, step: () => ({ pins: rolls[delivered++], gutter: false }) }, () => {}, finish)
+      const recaps: number[] = []
+      for (const [attempt] of rolls.entries()) {
+        expect(round.launch({ turnId: 14, attempt, tMs: attempt, input: { sport: 'bowling', laneX: .22, headingRad: 0, power: .75 } })).toBe(true)
+        round.advance(.025)
+        const feedback = round.snapshot().feedback
+        if (attempt === 1) expect(feedback?.title).toBe('Spare!')
+        if (feedback?.completedFrame !== undefined) {
+          recaps.push(feedback.completedFrame)
+          expect(round.frameRecapElapsed()).toBe(0)
+          expect(round.bowlingLane()).toBe(.22)
+          for (let i = 0; i < 20; i++) round.advance(.075)
+          expect(round.phase()).toBe('feedback')
+        } else expect(round.frameRecapElapsed()).toBeNull()
+        for (let i = 0; i < 40 && round.phase() === 'feedback'; i++) round.advance(.075)
+        expect(round.frameRecapElapsed()).toBeNull()
+      }
+      expect(recaps).toEqual(Array.from({ length: 10 }, (_, i) => i + 1))
+      expect(round.phase()).toBe('finished')
+      expect(finish).toHaveBeenCalledExactlyOnceWith(bowlingCard(rolls).total, rolls)
+      expect(speak).toHaveBeenCalledWith(expect.objectContaining({ text: 'Strike!' }))
+      expect(speak).toHaveBeenCalledWith(expect.objectContaining({ text: 'Spare!' }))
+    } finally {
+      world.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
+    { rolls: [10], mark: 'X', title: 'Strike!' },
+    { rolls: [0, 10], mark: '/', title: 'Spare!' },
+  ])('puts $title beside the frame score and $mark in the roll box', ({ rolls, mark, title }) => {
+    const html = renderToStaticMarkup(createElement(ScoreOverlay, {
+      sport: 'bowling',
+      snapshot: { phase: 'feedback', attempt: rolls.length, attempts: rolls, score: 0,
+        feedback: { title, detail: '', celebration: true, completedFrame: 1 } },
+    }))
+    expect(html).toContain(`class="ms-frame-callout">${title}`)
+    expect(html).toContain(`data-mark="${mark}">${mark}`)
+    expect(html).toContain('data-balls="3"')
+    expect(html).toContain('Bonus pending')
+  })
+
+  it('tracks a ten-frame personal best independently from a three-frame score', () => {
+    let data = '{"bowling:harper":85}'
+    vi.stubGlobal('localStorage', { getItem: () => data, setItem: (_key: string, value: string) => { data = value } })
+    try {
+      expect(personalBest('Harper', 'bowling')).toBeNull()
+      savePersonalBest('Harper', 'bowling', 67)
+      expect(personalBest('Harper', 'bowling')).toBe(67)
+      expect(JSON.parse(data)['bowling:harper']).toBe(85)
+    } finally { vi.unstubAllGlobals() }
   })
 })
 
@@ -56,6 +135,25 @@ describe('bowling collision world', () => {
       expect(world.ball.translation().z).toBeLessThan(-11.5)
       world.prepare(false)
       expect(world.pins).toHaveLength(10)
+    } finally { world.dispose() }
+  })
+
+  it.each([-1, 1])('hooks to side %i near the pins and resets for a straight shot', side => {
+    const world = createBowlingWorld(rapier)
+    try {
+      const launch = { sport: 'bowling' as const, laneX: 0, headingRad: 0, power: .58, spin: side * .95 }
+      const at = (z: number) => {
+        for (let i = 0; i < 130 && world.ball.translation().z > z; i++) world.step()
+        return world.ball.translation()
+      }
+      world.fire(launch)
+      expect(at(-1.75).x).toBeCloseTo(0, 2)
+      const nearRack = at(-7.9)
+      expect(nearRack.x * side).toBeGreaterThan(.22)
+      expect(Math.abs(nearRack.x - bowlingPathX(launch, BALL_START_Z - nearRack.z))).toBeLessThan(.08)
+      world.prepare(true)
+      world.fire({ ...launch, spin: 0 })
+      expect(at(-7.9).x).toBeCloseTo(0, 2)
     } finally { world.dispose() }
   })
 })

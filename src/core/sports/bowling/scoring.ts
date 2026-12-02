@@ -1,4 +1,4 @@
-export const BOWLING_FRAMES = 3
+export const BOWLING_FRAMES = 10
 
 export type BowlingFrame = {
   rolls: number[]

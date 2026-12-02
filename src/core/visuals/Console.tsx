@@ -1,5 +1,6 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { Camera, ChevronRight, Keyboard, Pencil, Play, Users, Volume2, VolumeX } from 'lucide-react'
+import { BOWLING_FRAMES } from '../sports/bowling/scoring'
 import './console.css'
 
 export type AvatarVariant = 'mint' | 'coral' | 'violet'
@@ -7,7 +8,7 @@ type Sport = 'bowling' | 'archery'
 type Mode = Sport | 'championship'
 
 const modes: { id: Mode; name: string; format: string; players: string }[] = [
-  { id: 'bowling', name: 'Bowling', format: 'Three frames', players: '1 player' },
+  { id: 'bowling', name: 'Bowling', format: `${BOWLING_FRAMES} frames`, players: '1 player' },
   { id: 'archery', name: 'Archery', format: 'Three arrows', players: '1 player' },
   { id: 'championship', name: 'Championship', format: 'Two events', players: '2–3 players' },
 ]

@@ -9,8 +9,8 @@ import { CatmullRomCurve3, Shape, Vector2, Vector3 } from 'three'
 import type { Group, Mesh } from 'three'
 import { ARROW_ORIGIN, arrowFlight, TARGET } from '../sports/archery/physics'
 import type { Flight } from '../sports/archery/physics'
-import { BALL_RADIUS, bowlingVelocity, GUTTER_CENTER_X, LANE_HALF_WIDTH, RACK, RACK_Z } from '../sports/bowling/physics'
-import { drawFocus, sightRadius } from '../visuals/MotionPresentation'
+import { BALL_RADIUS, BALL_START_Z as ballStart, bowlingPathX, bowlingVelocity, GUTTER_CENTER_X, LANE_HALF_WIDTH, RACK, RACK_Z } from '../sports/bowling/physics'
+import { BOWLER_Z, bowlerX, drawFocus, sightRadius } from '../visuals/MotionPresentation'
 import type { GestureUpdate } from '../motion/gestures'
 import type { Launch, Side, Sport } from '../motion/types'
 import type { Round, RoundSnapshot } from './round'
@@ -24,7 +24,7 @@ type Props = {
   display: RefObject<GestureUpdate>
   dominantHand: Side
 }
-const ballStart = 0.92
+const hookDots = 18
 const rings = ['#efeee2', '#efeee2', '#25262f', '#25262f', '#0d82bb', '#1899ca', '#e54a43', '#ed544a', '#f4c42a', '#ffd655']
 const pinProfile = [[0, -0.172], [0.055, -0.172], [0.066, -0.14], [0.07, -0.08], [0.057, -0.02],
   [0.04, 0.026], [0.032, 0.073], [0.037, 0.111], [0.04, 0.133], [0.026, 0.164], [0, 0.174]].map(([x, y]) => new Vector2(x, y))
@@ -39,6 +39,25 @@ function aimEndpoint(input: Extract<Launch, { sport: 'bowling' }>) {
     distance = Math.min(distance, (edge - input.laneX) / slope)
   }
   return { x: input.laneX + slope * distance, z: ballStart - distance }
+}
+
+function hookPath(input: Extract<Launch, { sport: 'bowling' }>) {
+  const points: Array<{ x: number; z: number }> = [{ x: input.laneX, z: ballStart }]
+  const length = ballStart - (RACK_Z + .32)
+  const edge = LANE_HALF_WIDTH - .025
+  for (let i = 1; i < hookDots; i++) {
+    const travel = length * i / (hookDots - 1)
+    const x = bowlingPathX(input, travel)
+    const z = ballStart - travel
+    if (Math.abs(x) > edge) {
+      const last = points[points.length - 1]
+      const boundary = Math.sign(x) * edge
+      points.push({ x: boundary, z: last.z + (z - last.z) * (boundary - last.x) / (x - last.x) })
+      break
+    }
+    points.push({ x, z })
+  }
+  return points
 }
 
 const aimOutline = '#123b59'
@@ -67,6 +86,7 @@ const flatAimLayers = [
 function BowlingScene({ round, display, avatar='mint', dominantHand }: Props) {
   const ball = useRef<Group>(null)
   const guide = useRef<Group>(null)
+  const curve = useRef<Group>(null)
   const shadow = useRef<Mesh>(null)
   const athlete = useRef<Group>(null)
   const bowlingArm = useRef<Group>(null)
@@ -85,19 +105,21 @@ function BowlingScene({ round, display, avatar='mint', dominantHand }: Props) {
       mesh.position.set(p.x, p.y, p.z)
       mesh.quaternion.set(q.x, q.y, q.z, q.w)
     }
-    const ready = round.phase() === 'ready'
+    const phase = round.phase()
+    const ready = phase === 'ready'
+    const recapping = round.frameRecapElapsed() !== null
     const preview = display.current.preview
     if (athlete.current) {
       sinceRelease.current = ready ? 0 : sinceRelease.current + dt
-      athlete.current.visible = ready || (round.phase() === 'flight' && sinceRelease.current < .19)
+      athlete.current.visible = ready || recapping || (phase === 'flight' && sinceRelease.current < .19)
       if (heldBall.current) heldBall.current.visible = ready
       if (bowlingArm.current) {
         const windup = display.current.armed ? preview?.power ?? 0 : 0
-        const angle = display.current.presentation ? 0 : ready ? windup * 2.05 : -.67
+        const angle = display.current.presentation || recapping ? 0 : ready ? windup * 2.05 : -.67
         bowlingArm.current.rotation.x += (angle - bowlingArm.current.rotation.x) * (1-Math.exp(-dt*14))
       }
-      const laneX = preview?.sport === 'bowling' ? preview.laneX : 0
-      athlete.current.position.x = laneX + (dominantHand === 'left' ? .46 : -.46)
+      const laneX = ready ? (preview?.sport === 'bowling' ? preview.laneX : 0) : round.bowlingLane()
+      athlete.current.position.x = bowlerX(laneX, dominantHand)
     }
     if (ball.current) {
       const p = world.ball.translation()
@@ -112,15 +134,29 @@ function BowlingScene({ round, display, avatar='mint', dominantHand }: Props) {
         shadow.current.position.set(ball.current.position.x + (channel ? 0 : .02),channel ? -.082 : .008,p.z + .012)
       }
     }
+    const bowlingPreview = ready && preview?.sport === 'bowling' ? preview : null
+    const curving = !!bowlingPreview?.spin
     if (guide.current) {
-      guide.current.visible = ready && preview?.sport === 'bowling'
-      if (preview?.sport === 'bowling') {
+      guide.current.visible = !!bowlingPreview && !curving
+      if (bowlingPreview && !curving) {
+        const preview = bowlingPreview
         const end = aimEndpoint(preview)
         const dx = end.x - preview.laneX
         const depth = ballStart - end.z
         guide.current.position.set(preview.laneX, .017, ballStart)
         guide.current.rotation.y = -Math.atan2(dx, depth)
         guide.current.scale.z = Math.hypot(dx, depth)
+      }
+    }
+    if (curve.current) {
+      curve.current.visible = curving
+      if (bowlingPreview && curving) {
+        const points = hookPath(bowlingPreview)
+        curve.current.children.forEach((dot, i) => {
+          const point = points[i]
+          dot.visible = !!point
+          if (point) dot.position.set(point.x, .018, point.z)
+        })
       }
     }
   })
@@ -132,7 +168,7 @@ function BowlingScene({ round, display, avatar='mint', dominantHand }: Props) {
     <directionalLight position={[-1.6, 4, -4.5]} color="#fff0d8" intensity={1.85} />
     <pointLight position={[0, 1.17, -8.2]} color="#daf6ff" intensity={5} distance={6} />
     <BowlingDecor />
-    <group ref={athlete} position={[-.54,-.008,1.03]} rotation={[0,Math.PI,0]} scale={[dominantHand==='left'?1:-1,1,1]}>
+    <group ref={athlete} position={[bowlerX(0, dominantHand),-.008,BOWLER_Z]} rotation={[0,Math.PI,0]} scale={[dominantHand==='left'?1:-1,1,1]}>
       {[-1,1].map(side=><mesh key={side} position={[side*.095,.016,side*.052+.04]} rotation={[-Math.PI/2,0,0]} scale={[.115,.158,1]}>
         <circleGeometry args={[1,24]}/><meshBasicMaterial color="#694f3c" transparent opacity={.28} depthWrite={false}/>
       </mesh>)}
@@ -158,6 +194,12 @@ function BowlingScene({ round, display, avatar='mint', dominantHand }: Props) {
     <group name="Bowling aim" ref={guide} visible={false}>
       <mesh rotation={[-Math.PI/2,0,0]}><shapeGeometry args={[outerArrow]}/><meshBasicMaterial color={aimOutline} toneMapped={false}/></mesh>
       <mesh rotation={[-Math.PI/2,0,0]} position={[0,.003,0]}><shapeGeometry args={[innerArrow]}/><meshBasicMaterial color={aimFill} toneMapped={false}/></mesh>
+    </group>
+    <group name="Bowling hook preview" ref={curve} visible={false}>
+      {Array.from({ length: hookDots }, (_, i) => <group key={i}>
+        <mesh rotation={[-Math.PI/2,0,0]}><circleGeometry args={[.051,12]}/><meshBasicMaterial color={aimOutline} toneMapped={false}/></mesh>
+        <mesh rotation={[-Math.PI/2,0,0]} position={[0,.003,0]}><circleGeometry args={[.035,12]}/><meshBasicMaterial color={aimFill} toneMapped={false}/></mesh>
+      </group>)}
     </group>
   </>
 }
@@ -256,7 +298,7 @@ function ArcheryScene({ round, display, dominantHand, avatar='mint' }: Props) {
     if (archer.current) {
       archer.current.visible = ready && !close
       const preview = display.current.preview
-      if (!display.current.presentation || display.current.presentation.stage === 'align') {
+      if (display.current.presentation?.stage !== 'armed') {
         const aim = preview?.sport === 'archery' ? preview.aim.x : 0
         archer.current.position.x = (dominantHand === 'right' ? -.56 : .56) + aim * .24
       }
@@ -352,7 +394,13 @@ function FlatField({ sport, round, display }: Props) {
         ctx.fillStyle = '#c99a66'
         ctx.fillRect(cx - unit * LANE_HALF_WIDTH, height * 0.19, unit * LANE_HALF_WIDTH * 2, height * 0.76)
         const location = (x: number, z: number) => [cx + x * unit, height * (0.9 + (z - ballStart) / 16)]
-        if (round.phase() === 'ready' && preview?.sport === 'bowling') {
+        if (round.phase() === 'ready' && preview?.sport === 'bowling' && preview.spin) {
+          for (const point of hookPath(preview)) {
+            const [x, y] = location(point.x, point.z)
+            ctx.fillStyle = aimFill
+            ctx.beginPath(); ctx.arc(x, y, unit * .023, 0, Math.PI * 2); ctx.fill()
+          }
+        } else if (round.phase() === 'ready' && preview?.sport === 'bowling') {
           const end = aimEndpoint(preview)
           const [sx, sy] = location(preview.laneX, ballStart)
           const [ex, ey] = location(end.x, end.z)

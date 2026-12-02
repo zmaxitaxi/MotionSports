@@ -41,7 +41,7 @@ tests/core/           Bowling, Archery, and championship tests
 
 ```ts
 type Side = 'left' | 'right'
-type Joint = `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Hip'}`
+type Joint = `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Index' | 'Pinky' | 'Hip'}`
 type Vec2 = { x: number; y: number }
 type Point = { position: Vec2; confidence: number; depth?: number }
 type Joints<T> = Partial<Record<Joint, T>>
@@ -64,7 +64,7 @@ type MotionFrame = {
   torsoTilt?: number
 }
 type Launch =
-  | { sport: 'bowling'; laneX: number; headingRad: number; power: number }
+  | { sport: 'bowling'; laneX: number; headingRad: number; power: number; spin?: number }
   | { sport: 'archery'; aim: Vec2; power: number }
 
 type Attempt = { turnId: number; attempt: number }
@@ -92,7 +92,8 @@ Consume each launch and result once for its active turn and attempt. Use the sam
 - **Aim and outline.** Give the player five seconds to move the throwing hand left or right and aim each delivery. When the aim locks, show a generous ring centered on the calibrated hand position. Hold anywhere in the ring for about a third of a second. Each ball gets a new aim period.
 - **Swing.** Use the held wrist pose as the starting point. Require a deliberate backswing confirmed over several samples, then detect a forward or upward follow-through from the deepest part of the swing. Carry a committed backswing through brief wrist occlusion when the elbow and shoulders remain visible. Release requires clear wrist tracking. Measure forward wrist speed over consecutive samples and show it through the result.
 - **Physics.** Step a lane, ball, and ten dynamic pins at 60 Hz. Use a sphere for the ball, simple upright pin colliders, and continuous collision detection on the ball. Resolve gutters before the rack. Count tipped or displaced pins when motion settles, with a four-second cap. Keep standing pins for the next delivery. Generate impact audio from collisions and celebrate actual strikes and spares. [Rapier rigid bodies](https://rapier.rs/docs/user_guides/javascript/rigid_bodies/)
-- **Scoring.** Play three frames and apply conventional strike and spare bonuses. Frames one and two end on a strike or after two deliveries. Frame three uses final-frame fill balls. Show pending bonuses on the scorecard and test a perfect score of **90**. [USBC scoring rules](https://bowl.com/keeping-score)
+- **Hook control.** A lateral wrist snap during the forward release sets signed spin. The ball travels straight off the hand and curves toward the selected side as it approaches the rack. Show the curved aim guide and the amount of hook. Keyboard players can set the hook with **A** or **D**.
+- **Scoring.** Play ten frames. The first nine end on a strike or after two deliveries. The tenth includes fill balls for a strike or spare. Show the running total and pending bonuses. End each completed frame with a front-facing view of the bowler and the running score. Reduced motion uses a direct cut. Twelve strikes score **300**. [USBC scoring rules](https://bowl.com/keeping-score)
 
 ### Archery
 
@@ -122,7 +123,7 @@ Once the scaffold is available on `main`, each teammate branches or creates a wo
 | --- | --- |
 | **0:00–0:20** | Scaffold, lock dependencies, stage model files, establish types, and check Vercel access. |
 | **0:20–0:55** | Get a real camera sample through calibration and make a live swing launch a virtual ball. Test ten swings and a tracking interruption. |
-| **0:55–1:45** | Complete Bowling collisions, rack resets, three-frame scoring, sound, and keyboard play. Verify a known strike and spare early with fixed launch inputs. |
+| **0:55–1:45** | Complete Bowling collisions, rack resets, ten-frame scoring, sound, and keyboard play. Verify a known strike and spare early with fixed launch inputs. |
 | **1:45–2:30** | Complete Archery’s two-hand aim and draw, release fallback, three-shot round, impact reticle, scoring, and keyboard play. |
 | **2:30–3:15** | Integrate profiles, both sports, two- and three-player championship turns, records, and the podium. Deploy the first full flow. |
 | **3:15–4:15** | Playtest onboarding, tune motion and finger release, and polish game feedback. Review each teammate's standalone sport and merge it if the release buffer still fits. |
@@ -201,7 +202,7 @@ On the judging laptop, have three people try ten rolls and ten arrows each, incl
 
 ### Physics, scoring, and championship
 
-Test known ball paths, gutters, real pin cascades, rack persistence, and all third-frame fill-ball cases. Test arrow power, ring boundaries, misses, and exactly three scored arrows. Complete a two-player and a three-player championship through the podium, including a tie, rematch, and record reload.
+Test known ball paths, straight and hooked paths, gutters, real pin cascades, rack persistence, and tenth-frame fill balls. Check one score recap per completed frame. Test arrow power, ring boundaries, misses, and exactly three scored arrows. Complete a two-player and a three-player championship through the podium, including a tie, rematch, and record reload.
 
 ### Onboarding, performance, and delivery
 

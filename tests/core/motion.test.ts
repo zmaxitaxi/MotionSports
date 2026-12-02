@@ -53,9 +53,16 @@ function play(hz: number, profile: Calibration, sport: Sport) {
     last: () => last,
     result: () => result,
     hold(duration: number, draw: Vec2, missing = false, width = profile.shoulderWidth, depth = 0,
-      grip?: GripSample['state'] | ReturnType<typeof classifyGrip>, elbowDepth = 0) {
+      grip?: GripSample['state'] | ReturnType<typeof classifyGrip>, elbowDepth = 0, fingerX?: number) {
       for (const end = t + duration; t <= end; t += 1000 / hz) {
-        last = tracker.update(poseFixture(t, { draw, hand: profile.dominantHand, width, missing, drawDepth: depth, elbowDepth }))
+        const hand = profile.dominantHand
+        const pose = poseFixture(t, { draw, hand, width, missing, drawDepth: depth, elbowDepth })
+        const wrist = pose.joints[`${hand}Wrist`]
+        if (fingerX !== undefined && wrist) {
+          pose.joints[`${hand}Index`] = { position: { x: wrist.position.x + width * (fingerX + .028), y: wrist.position.y + width * .14 }, confidence: .98 }
+          pose.joints[`${hand}Pinky`] = { position: { x: wrist.position.x + width * (fingerX - .028), y: wrist.position.y + width * .14 }, confidence: .98 }
+        }
+        last = tracker.update(pose)
         const signal = typeof grip === 'string' ? { state: grip, confidence: 0.97 } : grip
         result = gesture.update(last, signal ? { ...signal, tMs: t, points: [] } : undefined)
         if (result.launch) shots.push(result.launch)
@@ -118,6 +125,23 @@ describe.each([15, 20])('motion at %i samples/s', hz => {
     input.hold(200, lowered, false, 0.3, range * 0.88)
     input.hold(450, lowered)
     expect(input.shots).toHaveLength(1)
+  })
+
+  it.each([-1, 1])('adds a wrist hook to side %i only during the bowling release', side => {
+    const profile = train(hz, side < 0 ? 'left' : 'right', .30)
+    const input = play(hz, profile, 'bowling')
+    const { range } = profile.swing
+    const hold = (ms: number, depth: number, fingerX = 0) => input.hold(ms, lowered, false, .30, depth, undefined, 0, fingerX)
+    hold(500, 0)
+    hold(120, 0, side * .19)
+    expect(input.shots).toHaveLength(0)
+    hold(150, 0)
+    hold(220, -range * 1.25)
+    expect(input.result()?.cue).toBe('sweep')
+    hold(220, range * .47, side * .19)
+    expect(input.shots).toHaveLength(1)
+    const shot = input.shots[0]
+    expect(shot.sport === 'bowling' && (shot.spin ?? 0) * side).toBeGreaterThan(.30)
   })
 
   it('does not release on an upward flick during a deep Bowling backswing', () => {

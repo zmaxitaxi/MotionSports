@@ -11,7 +11,10 @@ export const BALL_RADIUS = 0.108
 export const LANE_HALF_WIDTH = 0.62
 export const GUTTER_CENTER_X = 0.739
 export const RACK_Z = -8.8
-const BALL_START_Z = 0.92
+export const BALL_START_Z = 0.92
+const HOOK_START = 3.05
+const HOOK_END_Z = RACK_Z + 0.32
+const HOOK_SPAN = BALL_START_Z - HOOK_END_Z - HOOK_START
 const PIN_HALF_HEIGHT = 0.172
 
 export const RACK = Array.from({ length: 4 }, (_, row) => (
@@ -52,6 +55,19 @@ export function bowlingVelocity(input: BowlLaunch) {
   return { x: Math.sin(angle) * speed, y: 0, z: -Math.cos(angle) * speed }
 }
 
+function hookAmount(input: BowlLaunch) {
+  return clamp(input.spin ?? 0, -1, 1) * (0.58 - 0.23 * clamp(input.power))
+}
+
+function hookProgress(travel: number) {
+  return clamp((travel - HOOK_START) / HOOK_SPAN)
+}
+
+export function bowlingPathX(input: BowlLaunch, travel: number) {
+  const { x, z } = bowlingVelocity(input)
+  return input.laneX + x / -z * travel + hookAmount(input) * hookProgress(travel) ** 2
+}
+
 export function createBowlingWorld(rapier: Rapier, onImpact: (strength: number) => void = () => {}) {
   const world = new rapier.World({ x: 0, y: -9.81, z: 0 })
   world.timestep = BOWLING_STEP
@@ -68,6 +84,8 @@ export function createBowlingWorld(rapier: Rapier, onImpact: (strength: number) 
   let settledFor = 0
   let gutter: { time: number; x: number; y: number; side: number } | null = null
   let rolling = false
+  let hook = 0
+  let headingSlope = 0
   const zero = { x: 0, y: 0, z: 0 }
   const upright = { x: 0, y: 0, z: 0, w: 1 }
 
@@ -100,9 +118,11 @@ export function createBowlingWorld(rapier: Rapier, onImpact: (strength: number) 
 
   function fire(input: BowlLaunch) {
     const velocity = bowlingVelocity(input)
+    hook = hookAmount(input)
+    headingSlope = velocity.x / -velocity.z
     ball.setTranslation({ x: clamp(input.laneX, -0.49, 0.49), y: BALL_RADIUS + 0.002, z: BALL_START_Z }, true)
     ball.setLinvel(velocity, true)
-    ball.setAngvel({ x: velocity.z / BALL_RADIUS, y: 0, z: -velocity.x / BALL_RADIUS }, true)
+    ball.setAngvel({ x: velocity.z / BALL_RADIUS, y: hook * 16, z: -velocity.x / BALL_RADIUS }, true)
     rolling = true
     elapsed = 0
     lastImpact = -1
@@ -113,6 +133,14 @@ export function createBowlingWorld(rapier: Rapier, onImpact: (strength: number) 
   function step(): BowlingOutcome | null {
     if (!rolling) return null
     elapsed += BOWLING_STEP
+    if (hook !== 0 && !gutter) {
+      const { z } = ball.translation()
+      if (z > HOOK_END_Z) {
+        const velocity = ball.linvel()
+        const slope = headingSlope + 2 * hook * hookProgress(BALL_START_Z - z) / HOOK_SPAN
+        if (velocity.z < 0) ball.setLinvel({ x: -velocity.z * slope, y: velocity.y, z: velocity.z }, true)
+      }
+    }
     world.step(queue)
     let impact = 0
     queue.drainContactForceEvents(event => { impact = Math.max(impact, event.totalForceMagnitude()) })

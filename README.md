@@ -52,7 +52,7 @@ Start from `main`. Sports Plaza games live in `src/sports/`. Bowling, Archery, a
 
 Choose **Bowling, Archery & Championship** from Sports Plaza or open `/core/` directly. In solo camera play, choosing a sport opens the hand outline right away.
 
-- **Bowling.** Move your throwing hand left or right during the five-second aim period. Hold anywhere in the ring. Swing back fully to load, then forward and up to roll. Each ball starts with a fresh aim period.
+- **Bowling.** Play ten frames with standard strike and spare scoring. Aim for five seconds, hold inside the ring, then swing back and forward to roll. Snap your wrist left or right at release to hook the ball, or use **A** and **D** in keyboard mode. After each frame, the camera faces your avatar and shows a bowling scorecard with strike and spare callouts.
 - **Archery.** Match your drawing wrist to the outline. Aim with one hand while pinching your thumb and index finger on the other hand and drawing back. When the grip locks, separate your thumb and index finger to shoot.
 - **Camera view.** Choose Corner, Split screen, or Hide camera during a game. Visible previews draw the tracked body joints and the drawing hand when Archery recognizes it.
 

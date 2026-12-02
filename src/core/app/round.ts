@@ -4,10 +4,10 @@ import { addDelivery, bowlingCard } from '../sports/bowling/scoring'
 import { arrowFlight } from '../sports/archery/physics'
 import type { Flight } from '../sports/archery/physics'
 import type { AttemptResult, LaunchEvent, Sport } from '../motion/types'
-import { playCue } from '../shared/audio'
+import { announceBowling, playCue } from '../shared/audio'
 
 type Phase = 'ready' | 'flight' | 'feedback' | 'finished'
-export type Feedback = { title: string; detail: string; celebration: boolean }
+export type Feedback = { title: string; detail: string; celebration: boolean; completedFrame?: number }
 export type RoundSnapshot = {
   phase: Phase
   attempt: number
@@ -26,6 +26,8 @@ export function createRound(
   if (sport === 'bowling' && !bowling) throw new Error('Bowling requires a physics world')
   let phase: Phase = 'ready'
   let attempts: number[] = []
+  let card = bowling ? bowlingCard(attempts) : null
+  let bowlingLane = 0
   let flight: Flight | null = null
   const landed: Flight[] = []
   let flightElapsed = 0
@@ -36,7 +38,7 @@ export function createRound(
   function snapshot(): RoundSnapshot {
     return {
       phase, attempt: attempts.length, attempts,
-      score: sport === 'bowling' ? bowlingCard(attempts).total : attempts.reduce((sum, score) => sum + score, 0),
+      score: card ? card.total : attempts.reduce((sum, score) => sum + score, 0),
       feedback,
     }
   }
@@ -44,17 +46,19 @@ export function createRound(
   function resolve(result: AttemptResult, gutter = false) {
     if (phase !== 'flight' || result.turnId !== turnId || result.attempt !== attempts.length) return
     if (result.sport === 'bowling') {
-      const card = bowlingCard(attempts)
-      const frame = card.frames.find(({ complete }) => !complete)
-      const first = frame?.rolls[0]
-      const isStrike = result.pins === 10
-      const isSpare = !!frame && (frame.rolls.length === 1 && (first ?? 10) < 10 && first! + result.pins === 10
-        || frame.rolls.length === 2 && first === 10 && frame.rolls[1] < 10 && frame.rolls[1] + result.pins === 10)
+      if (!card) return
+      const index = card.frames.findIndex(({ complete }) => !complete)
       attempts = addDelivery(attempts, result.pins)
+      card = bowlingCard(attempts)
+      const frame = card.frames[index]
+      const isStrike = frame.marks.at(-1) === 'X'
+      const isSpare = frame.marks.at(-1) === '/'
+      if (isStrike || isSpare) announceBowling(isStrike ? 'Strike!' : 'Spare!')
       feedback = {
         title: isStrike ? 'Strike!' : isSpare ? 'Spare!' : gutter ? 'Gutter ball' : result.pins + (result.pins === 1 ? ' pin' : ' pins'),
         detail: isStrike ? 'All ten down' : isSpare ? 'Rack cleared' : '',
         celebration: isStrike || isSpare,
+        completedFrame: frame.complete ? index + 1 : undefined,
       }
     } else {
       if (flight) landed.push(flight)
@@ -78,6 +82,8 @@ export function createRound(
     phase: () => phase,
     attempt: () => attempts.length,
     bowling,
+    bowlingLane: () => bowlingLane,
+    frameRecapElapsed: () => phase === 'feedback' && feedback?.completedFrame !== undefined ? feedbackTime : null,
     landed,
     flight: () => flight ? { path: flight, elapsed: flightElapsed } : null,
     launch(event: LaunchEvent) {
@@ -87,6 +93,7 @@ export function createRound(
       flightElapsed = 0
       physicsTime = 0
       if (event.input.sport === 'bowling') {
+        bowlingLane = event.input.laneX
         bowling?.fire(event.input)
         playCue('roll')
       } else {
@@ -112,8 +119,8 @@ export function createRound(
         }
       } else if (phase === 'feedback') {
         feedbackTime += delta
-        if (feedbackTime < (feedback?.celebration ? 1.12 : 0.73)) return
-        const card = bowling ? bowlingCard(attempts) : null
+        const duration = feedback?.completedFrame !== undefined ? 2.5 : feedback?.celebration ? 1.12 : 0.73
+        if (feedbackTime < duration) return
         if (card?.complete || (!bowling && attempts.length === 3)) {
           phase = 'finished'
           onFinish(snapshot().score, attempts)

@@ -2,20 +2,40 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import type { Round } from '../app/round'
-import { drawFocus } from './MotionPresentation'
+import { bowlerX, BOWLER_Z, drawFocus } from './MotionPresentation'
 import type { GestureUpdate } from '../motion/gestures'
-import type { Sport } from '../motion/types'
+import type { Side, Sport } from '../motion/types'
 
 interface CameraProps {
   sport: Sport
   round: Round
   display: RefObject<GestureUpdate>
+  dominantHand: Side
 }
 
-export function SportCamera({ sport, round, display }: CameraProps) {
+function turnToBowler(eye: Vector3, focus: Vector3, frontEye: Vector3, frontFocus: Vector3, progress: number) {
+  const startX = focus.x - eye.x
+  const startY = focus.y - eye.y
+  const startZ = focus.z - eye.z
+  const finishX = frontFocus.x - frontEye.x
+  const finishY = frontFocus.y - frontEye.y
+  const finishZ = frontFocus.z - frontEye.z
+  const startYaw = Math.atan2(startX, startZ)
+  const finishYaw = Math.atan2(finishX, finishZ)
+  const turn = MathUtils.euclideanModulo(finishYaw - startYaw + Math.PI, 2 * Math.PI) - Math.PI
+  const yaw = startYaw + turn * progress
+  const pitch = MathUtils.lerp(Math.atan2(startY, Math.hypot(startX, startZ)),
+    Math.atan2(finishY, Math.hypot(finishX, finishZ)), progress)
+  const distance = MathUtils.lerp(Math.hypot(startX, startY, startZ), Math.hypot(finishX, finishY, finishZ), progress)
+  eye.lerp(frontEye, progress)
+  focus.set(eye.x + distance * Math.sin(yaw) * Math.cos(pitch), eye.y + distance * Math.sin(pitch),
+    eye.z + distance * Math.cos(yaw) * Math.cos(pitch))
+}
+
+export function SportCamera({ sport, round, display, dominantHand }: CameraProps) {
   const camera = useThree(state => state.camera)
   const shot = useMemo(() => ({
-    eye: new Vector3(), focus: new Vector3(), currentFocus: new Vector3(),
+    eye: new Vector3(), focus: new Vector3(), currentFocus: new Vector3(), frontEye: new Vector3(), frontFocus: new Vector3(),
   }), [])
   const reduced = useRef(false)
   const previous = useRef('')
@@ -34,7 +54,7 @@ export function SportCamera({ sport, round, display }: CameraProps) {
 
   useFrame((_, delta) => {
     if (!(camera instanceof PerspectiveCamera)) return
-    const { eye, focus, currentFocus } = shot
+    const { eye, focus, currentFocus, frontEye, frontFocus } = shot
     const phase = round.phase()
     const ready = phase === 'ready'
     const fixed = reduced.current
@@ -51,6 +71,15 @@ export function SportCamera({ sport, round, display }: CameraProps) {
         focus.set(x * .76, .15, Math.max(-9.1, ball.z - 2.4))
         if (phase !== 'flight') focus.set(0, .17, -9.1)
         fieldOfView = 41
+      }
+      const recap = round.frameRecapElapsed()
+      if (recap !== null) {
+        const x = bowlerX(round.bowlingLane(), dominantHand)
+        frontEye.set(x + (dominantHand === 'left' ? .14 : -.14), 1.18, BOWLER_Z - 2.2 - 1.38 * narrow)
+        frontFocus.set(x, .89, BOWLER_Z)
+        const progress = fixed ? 1 : MathUtils.smoothstep(recap, .20, 1.28)
+        turnToBowler(eye, focus, frontEye, frontFocus, progress)
+        fieldOfView = MathUtils.lerp(fieldOfView, 35, progress)
       }
     } else {
       eye.set(.16, 1.57, 5.65 + 1.8 * narrow)

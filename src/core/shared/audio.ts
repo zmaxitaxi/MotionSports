@@ -8,6 +8,7 @@ export function unlockAudio() {
   try {
     context ??= new AudioContext()
     if (context.state === 'suspended') void context.resume().catch(() => {})
+    if (typeof window !== 'undefined') window.speechSynthesis?.getVoices()
   } catch {
     // Gameplay cues are also shown in the HUD.
   }
@@ -15,6 +16,22 @@ export function unlockAudio() {
 
 export function muteAudio(value: boolean) {
   muted = value
+  if (muted && typeof window !== 'undefined') window.speechSynthesis?.cancel()
+}
+
+export function announceBowling(mark: 'Strike!' | 'Spare!') {
+  if (muted || typeof SpeechSynthesisUtterance === 'undefined' || typeof window === 'undefined') return
+  try {
+    const speech = window.speechSynthesis
+    const voice = speech?.getVoices().find(voice => voice.localService && /^en\b/i.test(voice.lang))
+    if (!voice) return
+    const message = new SpeechSynthesisUtterance(mark)
+    message.voice = voice
+    message.rate = 1.12
+    speech.speak(message)
+  } catch {
+    // The scorecard also shows the callout.
+  }
 }
 
 function tone(ctx: AudioContext, at: number, frequency: number, endFrequency: number, duration: number, volume: number, type: OscillatorType) {

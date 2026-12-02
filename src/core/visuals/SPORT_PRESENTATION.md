@@ -15,6 +15,6 @@ Reduced motion keeps a steady setup view. The gameplay round owns every launch, 
 
 Nintendo’s original bowling screen shows how the aiming lane, athlete, and score information share the frame. [Wii Sports Bowling](https://www.nintendo.co.jp/wii/rspj/5sports/bowling.html)
 
-The 100-pin demonstration follows the released ball toward the rack. Motion Sports uses this shot progression with its ten-pin rack and three-frame round. [Nintendo bowling demonstration](https://www.nintendo.co.jp/wii/interview/rztj/vol1/index6.html) · [Standard bowling gameplay at 1:48:51](https://www.youtube.com/watch?v=Gc9Z94hzp4k&t=6531s)
+The 100-pin demonstration follows the released ball toward the rack. Motion Sports follows the ball in its ten-frame game and turns the camera toward the bowler to show the score after each completed frame. [Nintendo bowling demonstration](https://www.nintendo.co.jp/wii/interview/rztj/vol1/index6.html) · [Standard bowling gameplay at 1:48:51](https://www.youtube.com/watch?v=Gc9Z94hzp4k&t=6531s)
 
 The archery demonstration moves from the athlete to the sightline, then closes on the impact. The manual also illustrates the draw and release. [Nintendo archery demonstration](https://www.nintendo.co.jp/wii/interview/rztj/vol1/index3.html) · [Nintendo manual](https://csassets.nintendo.com/noaext/image/private/t_KA_PDF/Wii_Wii_Sports_Resort#page=7) · [Beginner archery gameplay at 1:01:24](https://www.youtube.com/watch?v=Gc9Z94hzp4k&t=3684s)

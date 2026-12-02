@@ -3,19 +3,50 @@
 .ms-scorecard { position: absolute; top: clamp(8px,1.8vh,18px); right: clamp(8px,1.4vw,22px); width: clamp(155px,18vw,218px); border: 2px solid #fafdfd; background: #fffffff3; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 0 1px #577c8d,0 3px 8px #173b4a40; }
 .ms-scorecard-heading { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: linear-gradient(#337fa4,#256383); padding: 3px 8px; color: white; font-size: 12px; font-weight: 750; }
 .ms-scorecard-heading b { font-size: 17px; padding-left: 3px; font-variant-numeric: tabular-nums; }
+.ms-scorecard-heading small { margin-inline-start: 6px; font-size: 10px; color: #e4f4fc; white-space: nowrap; }
 .ms-score-frames { list-style: none; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; padding: 0; }
 .ms-score-frames li { display: grid; text-align: center; line-height: 1.12; padding: 3px 1px; gap: 1px; }
 .ms-score-frames li + li { border-left: 1px solid #b5cbd2; }
 .ms-score-frames small, .ms-score-frames span { font-size: 10px; color: #486674; }
 .ms-score-frames b { font-size: 15px; font-variant-numeric: tabular-nums; white-space: pre; }
+.ms-scorecard[data-sport="bowling"] { width: min(clamp(280px,36cqw,430px), calc(100% - 260px)); }
+.ms-bowling-frames { grid-template-columns: repeat(9,minmax(0,1fr)) minmax(0,1.35fr); }
+.ms-bowling-frames li { box-shadow: inset 0 -1px #dce9ec; }
+.ms-bowling-frames li[data-current="true"] { background: #daf4ec; }
+.ms-bowling-frames b { font-size: clamp(10px,1.35cqw,15px); }
+.ms-bowling-frames span { font-variant-numeric: tabular-nums; }
+.ms-roll-boxes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border-top: 1px solid #a9c3cb; border-bottom: 1px solid #a9c3cb; }
+.ms-roll-boxes[data-balls="3"] { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.ms-roll-boxes b { display: grid; place-items: center; min-height: 1.22em; line-height: 1; color: #17394c; }
+.ms-roll-boxes b + b { border-left: 1px solid #a9c3cb; }
+.ms-roll-boxes b:is([data-mark="X"], [data-mark="/"]) { color: #12614c; background: #e2f5ee; }
 .ms-score-announcer { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: grid; justify-items: center; width: min(84%,450px); }
 .ms-score-pop { display: grid; text-align: center; justify-items: center; color: #fff; animation: ms-score-in .18s ease-out both; }
 .ms-score-pop strong { line-height: 1.1; font-size: clamp(31px,4.8vw,70px); font-weight: 1000; letter-spacing: -.045em; font-style: italic; color: #fff; -webkit-text-stroke: .12em #234e66; paint-order: stroke fill; text-shadow: .035em .07em 0 #17384d; }
 .ms-score-pop-special strong { color: #ffdf76; }
 .ms-score-pop span { width: max-content; max-width: 100%; margin-top: 5px; padding: 3px 12px; font-size: clamp(12px,1.3vw,17px); font-weight: 800; border: 1px solid #ffffff93; border-radius: 20px; color: #fff; background: #21475bea; }
+.ms-score-announcer-frame { top: auto; bottom: 16%; }
+.ms-frame-recap { display: grid; justify-items: center; gap: 3px; padding: 8px 18px; border: 1px solid #e8f5f4; border-radius: 13px; background: #17394cea; color: white; box-shadow: 0 3px 12px #102d4566; animation: ms-score-in .18s ease-out both; }
+.ms-frame-recap strong { font-size: clamp(16px,2.4cqw,24px); font-weight: 900; }
+.ms-frame-callout { color: #ffdf76; font-size: clamp(26px,4.4cqw,43px); font-style: italic; font-weight: 950; line-height: 1.05; }
+.ms-frame-recap-score { display: flex; align-items: center; gap: 12px; font-size: clamp(12px,1.7cqw,18px); }
+.ms-frame-recap-score > span:last-child { display: flex; align-items: center; gap: .45em; }
+.ms-frame-recap-score > span:last-child b { font-size: 1.5em; line-height: 1; color: #bbf8d1; font-variant-numeric: tabular-nums; }
+.ms-frame-recap .ms-roll-boxes { width: 48px; border: 1px solid #a9c3cb; border-radius: 3px; overflow: hidden; background: #fffdf0; }
+.ms-frame-recap .ms-roll-boxes[data-balls="3"] { width: 68px; }
+.ms-frame-recap .ms-roll-boxes b { min-height: 22px; }
+.ms-frame-recap small { color: #ffe5a3; font-size: 11px; font-weight: 800; }
+.game-view[data-frame-recap="true"] :is(.game-helper, .charge-button) { visibility: hidden; }
 @keyframes ms-score-in { from { transform: translateY(5px) scale(.93); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-width: 650px) { .ms-scorecard { width: 145px; } .ms-score-pop strong { font-size: 36px; } }
-@media (prefers-reduced-motion: reduce) { .ms-score-pop { animation: none; } }
+@container playfield (max-width: 600px) {
+  .ms-scorecard[data-sport="bowling"] { right: 8px; width: min(260px,calc(100% - 158px)); }
+  .ms-bowling-frames { grid-template-columns: repeat(4,minmax(0,1fr)) minmax(0,1.2fr); }
+  .ms-bowling-frames li:nth-child(6) { border-left: 0; }
+  .ms-console .game-view[data-sport="bowling"] .game-top > .game-player { margin-left: 55px; min-width: 65px; max-width: 74px; }
+  .game-view[data-sport="bowling"] .ms-pin-map { left: 8px; width: 54px; }
+}
+@media (prefers-reduced-motion: reduce) { .ms-score-pop, .ms-frame-recap { animation: none; } }
 .ms-pin-map { position: absolute; width: clamp(65px,8vw,100px); left: clamp(8px,1.4vw,22px); top: clamp(8px,1.8vh,18px); filter: drop-shadow(0 1px 2px #15354888); }
 .ms-pin-map circle { fill: #fffdf0; stroke: #396278; stroke-width: 1.8px; }
 .ms-pin-map text { fill: #204458; text-anchor: middle; font: 800 10px Nunito,'Trebuchet MS',sans-serif; }

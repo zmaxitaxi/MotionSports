@@ -1,6 +1,6 @@
 export type Side = 'left' | 'right'
 export type Sport = 'bowling' | 'archery'
-export type Joint = `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Hip'}`
+export type Joint = `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Index' | 'Pinky' | 'Hip'}`
 export type Vec2 = { x: number; y: number }
 export type Point = { position: Vec2; confidence: number; depth?: number }
 export type Joints<T> = Partial<Record<Joint, T>>
@@ -23,7 +23,7 @@ export type MotionFrame = {
   torsoTilt?: number
 }
 export type Launch =
-  | { sport: 'bowling'; laneX: number; headingRad: number; power: number }
+  | { sport: 'bowling'; laneX: number; headingRad: number; power: number; spin?: number }
   | { sport: 'archery'; aim: Vec2; power: number }
 
 export type Attempt = { turnId: number; attempt: number }
@@ -38,6 +38,7 @@ export const FRESH_POSE_MS = 220
 export const JOINT_CONFIDENCE = 0.6
 export const JOINTS: Joint[] = [
   'leftShoulder', 'rightShoulder', 'leftElbow', 'rightElbow', 'leftWrist', 'rightWrist', 'leftHip', 'rightHip',
+  'leftIndex', 'rightIndex', 'leftPinky', 'rightPinky',
 ]
 
 export function opposite(side: Side): Side {

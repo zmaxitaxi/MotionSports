@@ -2,7 +2,7 @@ import { horizontalDraw } from './tracking'
 import type { GripSample } from './hand'
 import type { MotionPresentation } from '../visuals/MotionPresentation'
 import { clamp, opposite } from './types'
-import type { Calibration, Launch, MotionFrame, Sport, Vec2 } from './types'
+import type { Calibration, Launch, MotionFrame, Side, Sport, Vec2 } from './types'
 
 export type GestureUpdate = {
   preview: Launch | null
@@ -21,6 +21,19 @@ export interface Gesture {
 const idle: GestureUpdate = { preview: null, launch: null, armed: false }
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y)
 
+function wristFlex(frame: MotionFrame, hand: Side) {
+  const wrist = frame.joints[`${hand}Wrist`]?.position
+  const elbow = frame.joints[`${hand}Elbow`]?.position
+  const index = frame.joints[`${hand}Index`]?.position
+  const pinky = frame.joints[`${hand}Pinky`]?.position
+  if (!wrist || !elbow || !index || !pinky) return undefined
+  const palm = { x: (index.x + pinky.x) / 2, y: (index.y + pinky.y) / 2 }
+  const handLength = distance(palm, wrist)
+  const armLength = distance(wrist, elbow)
+  if (handLength < .045 || armLength < .10) return undefined
+  return (palm.x - wrist.x) / handLength - (wrist.x - elbow.x) / armLength
+}
+
 function bowling(profile: Calibration): Gesture {
   const wristKey = `${profile.dominantHand}Wrist` as const
   const elbowKey = `${profile.dominantHand}Elbow` as const
@@ -37,6 +50,9 @@ function bowling(profile: Calibration): Gesture {
   let previousRate = 0
   let peakSpeed = 0
   let heading = 0
+  let previousFlex: { tMs: number; value: number } | undefined
+  let flickAt = -Infinity
+  let hook = 0
 
   function reset() {
     stance = undefined
@@ -48,6 +64,9 @@ function bowling(profile: Calibration): Gesture {
     previousRate = 0
     peakSpeed = 0
     heading = 0
+    previousFlex = undefined
+    flickAt = -Infinity
+    hook = 0
   }
 
   function load(tMs: number, axis: 'up' | 'forward') {
@@ -68,6 +87,8 @@ function bowling(profile: Calibration): Gesture {
       if (frame.tracking !== 'ready' || !wrist) {
         forwardSamples = 0
         previousRate = 0
+        previousFlex = undefined
+        flickAt = -Infinity
         if (frame.wristOccluded && phase === 'back' && elbowBack >= 0.64 && -backDepth >= 0.44) {
           load(frame.tMs, 'forward')
         }
@@ -81,6 +102,10 @@ function bowling(profile: Calibration): Gesture {
       const depth = wrist.depth === undefined || ready.depth === undefined ? 0 : (wrist.depth - ready.depth) / range
       const up = wrist.velocity.y / referenceSpeed
       const forward = (wrist.depthSpeed ?? 0) / referenceSpeed
+      const flex = wristFlex(frame, profile.dominantHand)
+      const flexDelta = flex !== undefined && previousFlex && frame.tMs - previousFlex.tMs <= 150
+        ? flex - previousFlex.value : 0
+      previousFlex = flex === undefined ? undefined : { tMs: frame.tMs, value: flex }
       if (phase === 'ready' && (y < -0.23 || depth < -0.26)) {
         phase = 'back'
         startedAt = frame.tMs
@@ -108,6 +133,13 @@ function bowling(profile: Calibration): Gesture {
 
       const rate = releaseAxis === 'forward' ? Math.max(0, forward) * 0.89 : Math.max(0, up)
       forwardSamples = rate > 0.14 ? forwardSamples + 1 : 0
+      if (forwardSamples > 0 && Math.abs(flexDelta) >= .17) {
+        const flick = Math.sign(flexDelta) * clamp((Math.abs(flexDelta) - .12) / .47)
+        if (frame.tMs - flickAt > 160 || Math.abs(flick) > Math.abs(hook)) {
+          hook = flick
+          flickAt = frame.tMs
+        }
+      }
       const pairSpeed = forwardSamples >= 2 ? (rate + previousRate) / 2 : 0
       previousRate = rate
       if (pairSpeed > peakSpeed) {
@@ -117,7 +149,7 @@ function bowling(profile: Calibration): Gesture {
         heading = clamp(direction * 0.075, -0.055, 0.055)
       }
       const swingSpeed = clamp(peakSpeed / 2.15)
-      const roll = { ...still, headingRad: heading, power: clamp((peakSpeed - 0.16) / 1.85) }
+      const roll = { ...still, headingRad: heading, power: clamp((peakSpeed - 0.16) / 1.85), spin: frame.tMs - flickAt <= 200 ? hook : 0 }
       const travel = releaseAxis === 'forward' ? depth - backDepth : y - bottomY
       if (travel >= 0.61 && peakSpeed >= 0.37 && forwardSamples >= 2) {
         phase = 'recovery'

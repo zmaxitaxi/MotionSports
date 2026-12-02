@@ -80,7 +80,9 @@ export default function Game({
   const sportInput = useRef<SportInput>({ preview: null, fire: null })
   const meter = useRef<HTMLSpanElement>(null)
   const speedValue = useRef<HTMLSpanElement>(null)
+  const hookValue = useRef<HTMLElement>(null)
   const committedSpeed = useRef(0)
+  const committedSpin = useRef(0)
   const activeField = useRef<HTMLDivElement>(null)
   const finish = useRef(onFinish)
   finish.current = onFinish
@@ -202,7 +204,7 @@ export default function Game({
         if (input?.sport !== 'bowling') return input
         const laneX = preparation.lane()
         const headingRad = laneX * 0.14 + (armed ? input.headingRad - input.laneX * 0.14 : 0)
-        return { ...input, laneX, headingRad: clamp(headingRad, -0.116, 0.116), power: armed ? input.power : 0 }
+        return { ...input, laneX, headingRad: clamp(headingRad, -0.116, 0.116), power: armed ? input.power : 0, spin: armed ? input.spin : 0 }
       }
       const preview = adjustLane(result.preview)
       const launch = armed ? adjustLane(result.launch) : null
@@ -275,6 +277,7 @@ export default function Game({
       sportInput.current.fire = null
       if (visible && canInput && event && round.launch(event)) {
         committedSpeed.current = display.current.swingSpeed ?? 0
+        if (event.input.sport === 'bowling') committedSpin.current = event.input.spin ?? 0
         preparation?.reset()
         gesture?.reset()
         handPose.current = null
@@ -292,6 +295,12 @@ export default function Game({
         const gauge = meter.current.parentElement
         if (gauge?.getAttribute('aria-valuenow') !== percent) gauge?.setAttribute('aria-valuenow', percent)
         if (speedValue.current && speedValue.current.textContent !== percent + '%') speedValue.current.textContent = percent + '%'
+      }
+      if (hookValue.current) {
+        const preview = display.current.preview
+        const spin = ready ? (preview?.sport === 'bowling' ? preview.spin ?? 0 : 0) : committedSpin.current
+        const label = spin === 0 ? 'Straight' : `${spin < 0 ? 'Left' : 'Right'} ${Math.round(Math.abs(spin) * 100)}%`
+        if (hookValue.current.textContent !== label) hookValue.current.textContent = label
       }
       if (monitor && delta > 0 && visible) {
         frameTimes.push(delta * 1000)
@@ -335,7 +344,7 @@ export default function Game({
       if (event.code === 'Space') {
         event.preventDefault()
         if (!event.repeat) keyboard.press(performance.now())
-      } else if (event.code.startsWith('Arrow')) {
+      } else if (event.code.startsWith('Arrow') || (sport === 'bowling' && (event.code === 'KeyA' || event.code === 'KeyD'))) {
         event.preventDefault()
         keyboard.move(event.code)
       }
@@ -359,15 +368,16 @@ export default function Game({
   const liveVideo = inputMode === 'camera' && !blocked ? video : undefined
   const split = !!liveVideo && layout === 'split'
   const title = SPORTS[sport]
-  const note = inputMode === 'keyboard' ? 'Arrow keys to aim · hold and release Space'
+  const note = inputMode === 'keyboard' ? (sport === 'bowling' ? 'Arrow keys to aim · A/D to hook · hold and release Space' : 'Arrow keys to aim · hold and release Space')
     : snapshot.phase === 'flight' ? (sport === 'bowling' ? 'Ball rolling' : 'Arrow away')
       : snapshot.phase === 'feedback' ? (sport === 'bowling' ? 'Return your throwing hand' : 'Pinch again for the next arrow')
         : status
   const matchingOutline = inputMode === 'camera' && tracking === 'live' && setupStage === 'align' && snapshot.phase === 'ready'
+  const reviewingFrame = snapshot.feedback?.completedFrame !== undefined
   const meterLabel = showSwingSpeed ? 'Swing speed' : sport === 'archery' ? 'Draw strength' : 'Power'
 
   return <main className="game-view" aria-label={title + ' gameplay'} data-sport={sport} data-layout={split ? 'split' : 'full'}
-    data-motion-stage={inputMode === 'camera' ? setupStage : undefined}>
+    data-motion-stage={inputMode === 'camera' ? setupStage : undefined} data-frame-recap={reviewingFrame || undefined}>
     <div className="game-playfield" ref={activeField} tabIndex={-1}>
       <div className="game-canvas">
         {round && <Suspense fallback={<div className="game-loading">Loading {title}…</div>}>
@@ -388,7 +398,7 @@ export default function Game({
               <i aria-hidden="true" />
               {tracking === 'live' ? 'Tracking you' : tracking === 'adjusting' ? 'Adjusting to your distance' : 'Looking for your pose'}
             </div>}
-            {!matchingOutline && <div className="tracking-note shot-cue" role="status"
+            {!matchingOutline && !reviewingFrame && <div className="tracking-note shot-cue" role="status"
               data-ready={note === cues.release || note === cues.open || note === cues.sweep}>{note}</div>}
             <div className="game-power">
               <span>{meterLabel}</span>
@@ -397,6 +407,7 @@ export default function Game({
               </div>
               {showSwingSpeed && <span ref={speedValue} className="speed-value" aria-hidden="true">0%</span>}
             </div>
+            {sport === 'bowling' && <div className="game-hook"><span>Hook</span><strong ref={hookValue}>Straight</strong></div>}
             {monitor && metrics && <output className="tracking-note">{metrics}</output>}
           </div>
           <div className="game-buttons">
