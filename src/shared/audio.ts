@@ -16,6 +16,10 @@ export type Cue =
   | 'strike'
   | 'whoosh'
   | 'villager'
+  | 'huh'
+  | 'swish'
+  | 'cheer'
+  | 'rim'
 
 let ctx: AudioContext | null = null
 let muted = false
@@ -82,11 +86,20 @@ function tone(
   osc.stop(when + duration + 0.02)
 }
 
-/** Soft noise burst through a bandpass — Minecraft villager-ish “hrm”. */
-function villagerHrm(when: number, pitch = 1) {
+function noiseBurst(
+  when: number,
+  duration: number,
+  {
+    freq = 800,
+    q = 3,
+    gain = 0.08,
+    type = 'bandpass' as BiquadFilterType,
+    playbackRate = 1,
+  } = {},
+) {
   const audio = context()
   if (!audio || muted) return
-  const frames = Math.floor(audio.sampleRate * 0.12)
+  const frames = Math.floor(audio.sampleRate * duration)
   const buffer = audio.createBuffer(1, frames, audio.sampleRate)
   const data = buffer.getChannelData(0)
   for (let i = 0; i < frames; i += 1) {
@@ -95,20 +108,83 @@ function villagerHrm(when: number, pitch = 1) {
   }
   const src = audio.createBufferSource()
   src.buffer = buffer
-  src.playbackRate.value = 0.85 + pitch * 0.35
+  src.playbackRate.value = playbackRate
   const filter = audio.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.value = 420 + pitch * 180
-  filter.Q.value = 4.5
+  filter.type = type
+  filter.frequency.value = freq
+  filter.Q.value = q
   const amp = audio.createGain()
-  amp.gain.setValueAtTime(0.11, when)
-  amp.gain.exponentialRampToValueAtTime(0.0001, when + 0.14)
+  amp.gain.setValueAtTime(gain, when)
+  amp.gain.exponentialRampToValueAtTime(0.0001, when + duration)
   src.connect(filter)
   filter.connect(amp)
   amp.connect(audio.destination)
   src.start(when)
-  src.stop(when + 0.16)
+  src.stop(when + duration + 0.02)
+}
+
+/** Soft noise burst through a bandpass — Minecraft villager-ish “hrm”. */
+function villagerHrm(when: number, pitch = 1) {
+  const audio = context()
+  if (!audio || muted) return
+  noiseBurst(when, 0.12, {
+    freq: 420 + pitch * 180,
+    q: 4.5,
+    gain: 0.11,
+    playbackRate: 0.85 + pitch * 0.35,
+  })
   tone(180 + pitch * 40, 0.07, when, 'triangle', 0.03)
+}
+
+/** Short inquisitive villager “huh?” on pitch reset. */
+function villagerHuh(when: number) {
+  const audio = context()
+  if (!audio || muted) return
+  const pitch = 0.85 + Math.random() * 0.35
+  noiseBurst(when, 0.09, {
+    freq: 380 + pitch * 160,
+    q: 5.5,
+    gain: 0.13,
+    playbackRate: 1.05 + pitch * 0.25,
+  })
+  tone(240 + pitch * 50, 0.06, when, 'triangle', 0.035)
+  tone(310 + pitch * 40, 0.05, when + 0.045, 'sine', 0.028)
+}
+
+/** Net swish through the hoop. */
+function swishNet(when: number) {
+  noiseBurst(when, 0.22, { freq: 2400, q: 0.8, gain: 0.07, type: 'highpass' })
+  noiseBurst(when + 0.02, 0.18, { freq: 1600, q: 1.2, gain: 0.05, type: 'bandpass' })
+  tone(880, 0.08, when, 'sine', 0.02)
+}
+
+/** Soft iron clang. */
+function rimClang(when: number) {
+  tone(620, 0.05, when, 'triangle', 0.05)
+  tone(980, 0.07, when + 0.01, 'sine', 0.035)
+  noiseBurst(when, 0.06, { freq: 1400, q: 2, gain: 0.04 })
+}
+
+/** Crowd cheer bed for a made basket. */
+function crowdCheer(when: number) {
+  const audio = context()
+  if (!audio || muted) return
+  // Layered roar
+  for (let i = 0; i < 5; i += 1) {
+    noiseBurst(when + i * 0.05, 0.55 + i * 0.08, {
+      freq: 420 + i * 90,
+      q: 0.9,
+      gain: 0.045 - i * 0.005,
+      type: 'bandpass',
+      playbackRate: 0.9 + i * 0.05,
+    })
+  }
+  // Rising “woo” hits
+  tone(392, 0.18, when + 0.05, 'triangle', 0.035)
+  tone(523, 0.2, when + 0.14, 'triangle', 0.04)
+  tone(659, 0.24, when + 0.26, 'sine', 0.045)
+  tone(784, 0.3, when + 0.4, 'sine', 0.04)
+  swishNet(when)
 }
 
 function paddleHit(when: number) {
@@ -118,9 +194,17 @@ function paddleHit(when: number) {
 }
 
 function batCrack(when: number, heavy = false) {
-  tone(140, 0.08, when, 'sawtooth', heavy ? 0.09 : 0.06)
-  tone(420, 0.05, when + 0.01, 'triangle', 0.05)
-  tone(heavy ? 880 : 720, 0.07, when + 0.02, 'sine', heavy ? 0.07 : 0.04)
+  // Solid wood/ball impact: low thump + sharp crack + short noise.
+  tone(90, 0.1, when, 'sine', heavy ? 0.11 : 0.08)
+  tone(160, 0.08, when, 'sawtooth', heavy ? 0.1 : 0.07)
+  tone(520, 0.045, when + 0.008, 'square', heavy ? 0.055 : 0.04)
+  tone(heavy ? 980 : 760, 0.06, when + 0.015, 'triangle', heavy ? 0.06 : 0.045)
+  noiseBurst(when, 0.07, {
+    freq: heavy ? 1800 : 1400,
+    q: 1.4,
+    gain: heavy ? 0.07 : 0.05,
+    type: 'highpass',
+  })
 }
 
 function bowlRoll(when: number) {
@@ -200,15 +284,14 @@ export function playCue(cue: Cue) {
       break
     case 'bat':
       batCrack(t, false)
-      villagerHrm(t + 0.04, 0.95)
       break
     case 'homeRun':
       batCrack(t, true)
+      crowdCheer(t + 0.05)
       tone(660, 0.12, t + 0.08, 'triangle', 0.07)
       tone(880, 0.16, t + 0.18, 'triangle', 0.08)
       tone(1175, 0.28, t + 0.3, 'sine', 0.09)
-      villagerHrm(t + 0.1, 1.4)
-      villagerHrm(t + 0.28, 1.55)
+      villagerHrm(t + 0.12, 1.4)
       break
     case 'bowlRoll':
       bowlRoll(t)
@@ -227,9 +310,22 @@ export function playCue(cue: Cue) {
     case 'whoosh':
       tone(220, 0.08, t, 'sawtooth', 0.03)
       tone(160, 0.1, t + 0.02, 'sine', 0.025)
+      noiseBurst(t, 0.1, { freq: 600, q: 1, gain: 0.03, type: 'lowpass' })
       break
     case 'villager':
       villagerHrm(t, 0.7 + Math.random() * 0.8)
+      break
+    case 'huh':
+      villagerHuh(t)
+      break
+    case 'swish':
+      swishNet(t)
+      break
+    case 'cheer':
+      crowdCheer(t)
+      break
+    case 'rim':
+      rimClang(t)
       break
   }
 }

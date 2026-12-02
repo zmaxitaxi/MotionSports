@@ -181,12 +181,14 @@ export function BasketballApp({
       if (steps > 0) last += steps * (1000 / 60)
       const next = match.current.snapshot()
       if (next.lastMake === true && lastMake.current !== true && next.phase === 'result') {
-        playCue('win')
+        playCue('swish')
+        playCue('cheer')
       } else if (
         next.lastMake === false &&
         lastMake.current !== false &&
         next.phase === 'result'
       ) {
+        playCue(next.bounces > 0 ? 'rim' : 'whoosh')
         playCue('villager')
       }
       lastMake.current = next.lastMake

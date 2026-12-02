@@ -201,8 +201,10 @@ export function BaseballApp({
       for (let i = 0; i < steps; i += 1) match.current.step()
       if (steps > 0) last += steps * (1000 / 60)
       const next = match.current.snapshot()
+      // Ball off the bat — solid crack every contact.
       if (next.contacted && !lastContacted.current) {
-        playCue(next.quality === 'foul' ? 'villager' : 'bat')
+        playCue('bat')
+        if (next.quality === 'foul') playCue('huh')
       }
       lastContacted.current = next.contacted
       if (next.phase === 'celebrate' && lastPhase.current !== 'celebrate') {
@@ -213,12 +215,18 @@ export function BaseballApp({
         lastPhase.current !== next.phase &&
         next.phase === 'flight'
       ) {
-        playCue('villager')
+        playCue('whoosh')
+        playCue('huh')
       }
-      lastPhase.current = next.phase
-      if (next.phase === 'wait') {
+      // Between pitches: villager “huh” as the batter resets, then the next pitch comes.
+      if (next.phase === 'wait' && lastPhase.current !== 'wait') {
+        playCue('huh')
         lastContacted.current = false
       }
+      if (next.phase === 'pitch' && lastPhase.current === 'wait') {
+        playCue('whoosh')
+      }
+      lastPhase.current = next.phase
       setSnap(next)
       if (next.over) {
         setPhase('finish')
