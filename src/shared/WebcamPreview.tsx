@@ -7,6 +7,9 @@ type WebcamPreviewProps = {
   joints?: OverlayJoint[]
   lastStride?: 'left' | 'right' | null
   tip?: string
+  /** Draw two side-by-side guides for same-webcam 2P. */
+  dual?: boolean
+  poseCount?: number
 }
 
 const BONES: Array<[OverlayJoint['name'], OverlayJoint['name']]> = [
@@ -15,7 +18,12 @@ const BONES: Array<[OverlayJoint['name'], OverlayJoint['name']]> = [
   ['leftElbow', 'leftWrist'],
   ['rightShoulder', 'rightElbow'],
   ['rightElbow', 'rightWrist'],
+  ['leftShoulder', 'leftHip'],
+  ['rightShoulder', 'rightHip'],
+  ['leftHip', 'rightHip'],
 ]
+
+const PLAYER_COLOR = ['rgba(78, 161, 255, 0.95)', 'rgba(255, 138, 61, 0.95)']
 
 export function WebcamPreview({
   video,
@@ -23,6 +31,8 @@ export function WebcamPreview({
   joints = [],
   lastStride = null,
   tip = 'Move in frame',
+  dual = false,
+  poseCount = 0,
 }: WebcamPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const jointsRef = useRef(joints)
@@ -56,67 +66,104 @@ export function WebcamPreview({
 
       if (tracking === 'acquiring' || tracking === 'ready') {
         ctx.save()
-        ctx.strokeStyle =
-          tracking === 'ready'
-            ? 'rgba(126, 217, 87, 0.55)'
-            : 'rgba(255, 216, 77, 0.55)'
         ctx.lineWidth = 4
         ctx.setLineDash([10, 8])
-        ctx.beginPath()
-        ctx.ellipse(
-          width * 0.5,
-          height * 0.52,
-          width * 0.18,
-          height * 0.34,
-          0,
-          0,
-          Math.PI * 2,
-        )
-        ctx.stroke()
+        if (dual) {
+          ctx.strokeStyle = 'rgba(78, 161, 255, 0.55)'
+          ctx.beginPath()
+          ctx.ellipse(
+            width * 0.28,
+            height * 0.52,
+            width * 0.14,
+            height * 0.32,
+            0,
+            0,
+            Math.PI * 2,
+          )
+          ctx.stroke()
+          ctx.strokeStyle = 'rgba(255, 138, 61, 0.55)'
+          ctx.beginPath()
+          ctx.ellipse(
+            width * 0.72,
+            height * 0.52,
+            width * 0.14,
+            height * 0.32,
+            0,
+            0,
+            Math.PI * 2,
+          )
+          ctx.stroke()
+          ctx.setLineDash([])
+          ctx.font = 'bold 18px Fredoka, sans-serif'
+          ctx.fillStyle = '#4ea1ff'
+          ctx.fillText('P1', width * 0.28 - 12, height * 0.18)
+          ctx.fillStyle = '#ff8a3d'
+          ctx.fillText('P2', width * 0.72 - 12, height * 0.18)
+        } else {
+          ctx.strokeStyle =
+            tracking === 'ready'
+              ? 'rgba(126, 217, 87, 0.55)'
+              : 'rgba(255, 216, 77, 0.55)'
+          ctx.beginPath()
+          ctx.ellipse(
+            width * 0.5,
+            height * 0.52,
+            width * 0.18,
+            height * 0.34,
+            0,
+            0,
+            Math.PI * 2,
+          )
+          ctx.stroke()
+        }
         ctx.setLineDash([])
         ctx.restore()
       }
 
-      const byName = new Map(
-        jointsRef.current.map((joint) => [joint.name, joint]),
-      )
+      const groups = new Map<number, OverlayJoint[]>()
+      for (const joint of jointsRef.current) {
+        const player = joint.player ?? 0
+        const list = groups.get(player) ?? []
+        list.push(joint)
+        groups.set(player, list)
+      }
 
       ctx.lineWidth = 5
       ctx.lineCap = 'round'
-      for (const [a, b] of BONES) {
-        const from = byName.get(a)
-        const to = byName.get(b)
-        if (!from || !to || from.confidence < 0.25 || to.confidence < 0.25) {
-          continue
+      for (const [player, list] of groups) {
+        const byName = new Map(list.map((joint) => [joint.name, joint]))
+        const color = PLAYER_COLOR[player] ?? PLAYER_COLOR[0]!
+        for (const [a, b] of BONES) {
+          const from = byName.get(a)
+          const to = byName.get(b)
+          if (!from || !to || from.confidence < 0.25 || to.confidence < 0.25) {
+            continue
+          }
+          ctx.strokeStyle = color
+          ctx.beginPath()
+          ctx.moveTo(from.x * width, from.y * height)
+          ctx.lineTo(to.x * width, to.y * height)
+          ctx.stroke()
         }
-        ctx.strokeStyle = 'rgba(78, 161, 255, 0.9)'
-        ctx.beginPath()
-        ctx.moveTo(from.x * width, from.y * height)
-        ctx.lineTo(to.x * width, to.y * height)
-        ctx.stroke()
-      }
-
-      for (const joint of jointsRef.current) {
-        if (joint.confidence < 0.25) continue
-        const isWrist =
-          joint.name === 'leftWrist' || joint.name === 'rightWrist'
-        const active =
-          (joint.name === 'leftWrist' && strideRef.current === 'left') ||
-          (joint.name === 'rightWrist' && strideRef.current === 'right')
-        ctx.fillStyle = active
-          ? '#ff8a3d'
-          : isWrist
-            ? '#7ed957'
-            : '#ffffff'
-        ctx.beginPath()
-        ctx.arc(
-          joint.x * width,
-          joint.y * height,
-          isWrist ? 10 : 6,
-          0,
-          Math.PI * 2,
-        )
-        ctx.fill()
+        for (const joint of list) {
+          if (joint.confidence < 0.25) continue
+          const isWrist =
+            joint.name === 'leftWrist' || joint.name === 'rightWrist'
+          const active =
+            player === 0 &&
+            ((joint.name === 'leftWrist' && strideRef.current === 'left') ||
+              (joint.name === 'rightWrist' && strideRef.current === 'right'))
+          ctx.fillStyle = active ? '#ffd84d' : isWrist ? '#7ed957' : '#ffffff'
+          ctx.beginPath()
+          ctx.arc(
+            joint.x * width,
+            joint.y * height,
+            isWrist ? 10 : 6,
+            0,
+            Math.PI * 2,
+          )
+          ctx.fill()
+        }
       }
 
       frame = requestAnimationFrame(draw)
@@ -126,15 +173,19 @@ export function WebcamPreview({
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [video, tracking])
+  }, [video, tracking, dual])
 
   const label =
     tracking === 'ready'
-      ? 'Tracking'
+      ? dual
+        ? `Tracking · ${poseCount}/2`
+        : 'Tracking'
       : tracking === 'lost'
         ? 'Step into frame'
         : tracking === 'acquiring'
-          ? 'Center yourself'
+          ? dual
+            ? 'Both stand in guides'
+            : 'Center yourself'
           : 'Camera off'
 
   return (

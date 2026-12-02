@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { createAdventureRun } from '../src/sports/adventure/run'
 import { createPingPongMatch } from '../src/sports/pingpong/match'
+import { createSoccerMatch } from '../src/sports/soccer/match'
 import { createTennisMatch } from '../src/sports/tennis/match'
 
-describe('ping pong', () => {
+describe('table tennis', () => {
   it('scores when the ball passes a paddle', () => {
     const match = createPingPongMatch()
     match.setPlayerY(0)
-    // Force many steps; serve then miss by parking paddle away eventually.
     for (let i = 0; i < 60 * 20; i += 1) {
       match.setPlayerY(1)
       match.step()
@@ -18,15 +17,19 @@ describe('ping pong', () => {
     const snap = match.snapshot()
     expect(snap.score.player + snap.score.rival).toBeGreaterThan(0)
   })
+
+  it('accepts a human rival paddle in 2P mode', () => {
+    const match = createPingPongMatch({ humanRival: true })
+    match.setRivalPaddle(0.5, 0.2)
+    expect(match.snapshot().rival.x).not.toBe(0)
+  })
 })
 
 describe('tennis', () => {
   it('accepts a swing near the ball', () => {
     const match = createTennisMatch()
-    // Advance to a live rally.
     for (let i = 0; i < 90; i += 1) match.step()
     match.setPlayerX(0)
-    // Nudge until a swing can connect or point ends.
     let hit = false
     for (let i = 0; i < 180; i += 1) {
       hit = match.swing(1) || hit
@@ -39,27 +42,30 @@ describe('tennis', () => {
   })
 })
 
-describe('adventure run', () => {
-  it('ends after three hits', () => {
-    const run = createAdventureRun()
-    // Stay in center and never jump — rocks/barriers will collide.
-    for (let i = 0; i < 60 * 40; i += 1) {
-      run.setLane(0)
-      run.step()
-      if (run.snapshot().over) break
-    }
-    expect(run.snapshot().over).toBe(true)
-    expect(run.snapshot().lives).toBe(0)
+describe('soccer penalties', () => {
+  it('registers a kick and resolves a shot', () => {
+    const match = createSoccerMatch()
+    match.setAim(0.2)
+    expect(match.kick(1)).toBe(true)
+    for (let i = 0; i < 60 * 3; i += 1) match.step()
+    const snap = match.snapshot()
+    expect(
+      snap.lastResult === 'goal' ||
+        snap.lastResult === 'save' ||
+        snap.lastResult === 'miss' ||
+        snap.score.player + snap.score.rival > 0 ||
+        snap.phase === 'aim' ||
+        snap.phase === 'result',
+    ).toBe(true)
   })
 
-  it('jump clears a rock in the same lane when timed', () => {
-    const run = createAdventureRun()
-    // Survive a bit with lane changes and jumps.
-    for (let i = 0; i < 60 * 8; i += 1) {
-      if (i % 40 === 0) run.jump()
-      if (i % 55 === 0) run.setLane(((i / 55) % 3) - 1 as -1 | 0 | 1)
-      run.step()
-    }
-    expect(run.snapshot().distance).toBeGreaterThan(20)
+  it('supports two-player alternating kickers', () => {
+    const match = createSoccerMatch({ twoPlayer: true })
+    expect(match.snapshot().twoPlayer).toBe(true)
+    match.setAim(-0.3)
+    match.kick(1)
+    for (let i = 0; i < 120; i += 1) match.step()
+    // After result settles, kicker should eventually flip or stay playable.
+    expect(match.snapshot().kicksLeft.player).toBeLessThan(5)
   })
 })

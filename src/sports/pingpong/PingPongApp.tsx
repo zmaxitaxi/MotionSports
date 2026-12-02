@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
+import type { MultiPoseResult } from '../../motion/poseTracker'
 import { playCue, unlockAudio } from '../../shared/audio'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
@@ -8,6 +9,7 @@ import { createPingPongMatch, type PingPongSnapshot } from './match'
 import { TableTennisScene } from './TableTennisScene'
 
 type Props = { onBack?: () => void }
+type PlayStyle = 'solo' | 'webcam2'
 
 function wristToPaddle(frame: MotionFrame): { x: number; y: number } | null {
   const right = frame.joints.rightWrist
@@ -26,18 +28,40 @@ function wristToPaddle(frame: MotionFrame): { x: number; y: number } | null {
 }
 
 export function PingPongApp({ onBack }: Props) {
+  const [playStyle, setPlayStyle] = useState<PlayStyle>('solo')
   const match = useRef(createPingPongMatch())
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
   const [snap, setSnap] = useState<PingPongSnapshot>(match.current.snapshot())
-  const keys = useRef({ up: false, down: false, left: false, right: false })
+  const keys = useRef({
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    p2Up: false,
+    p2Down: false,
+    p2Left: false,
+    p2Right: false,
+  })
+
+  const onMulti = (result: MultiPoseResult) => {
+    if (phase !== 'play') return
+    if (playStyle === 'webcam2' && result.players.length >= 2) {
+      const p1 = wristToPaddle(result.players[0]!.frame)
+      const p2 = wristToPaddle(result.players[1]!.frame)
+      if (p1) match.current.setPaddle(p1.x, p1.y)
+      if (p2) match.current.setRivalPaddle(p2.x, p2.y)
+      return
+    }
+    const paddle = result.players[0]
+      ? wristToPaddle(result.players[0].frame)
+      : null
+    if (paddle) match.current.setPaddle(paddle.x, paddle.y)
+  }
 
   const session = useMotionSession({
     autoStart: true,
-    onFrame: (frame) => {
-      if (phase !== 'play') return
-      const paddle = wristToPaddle(frame)
-      if (paddle) match.current.setPaddle(paddle.x, paddle.y)
-    },
+    dual: playStyle === 'webcam2',
+    onMultiFrame: onMulti,
   })
 
   useEffect(() => {
@@ -47,6 +71,10 @@ export function PingPongApp({ onBack }: Props) {
       if (key === 'arrowdown' || key === 's') keys.current.down = true
       if (key === 'arrowleft' || key === 'a') keys.current.left = true
       if (key === 'arrowright' || key === 'd') keys.current.right = true
+      if (key === 'i') keys.current.p2Up = true
+      if (key === 'k') keys.current.p2Down = true
+      if (key === 'j') keys.current.p2Left = true
+      if (key === 'l') keys.current.p2Right = true
     }
     const up = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
@@ -54,6 +82,10 @@ export function PingPongApp({ onBack }: Props) {
       if (key === 'arrowdown' || key === 's') keys.current.down = false
       if (key === 'arrowleft' || key === 'a') keys.current.left = false
       if (key === 'arrowright' || key === 'd') keys.current.right = false
+      if (key === 'i') keys.current.p2Up = false
+      if (key === 'k') keys.current.p2Down = false
+      if (key === 'j') keys.current.p2Left = false
+      if (key === 'l') keys.current.p2Right = false
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
@@ -70,6 +102,8 @@ export function PingPongApp({ onBack }: Props) {
     let alive = true
     let px = 0
     let py = 0
+    let rx = 0
+    let ry = 0
     const tick = (now: number) => {
       if (!alive) return
       const steps = Math.min(30, Math.floor((now - last) / (1000 / 60)))
@@ -80,6 +114,13 @@ export function PingPongApp({ onBack }: Props) {
           if (keys.current.up) py = Math.min(1, py + 0.05)
           if (keys.current.down) py = Math.max(-1, py - 0.05)
           match.current.setPaddle(px, py)
+          if (playStyle === 'webcam2') {
+            if (keys.current.p2Left) rx = Math.max(-1, rx - 0.05)
+            if (keys.current.p2Right) rx = Math.min(1, rx + 0.05)
+            if (keys.current.p2Up) ry = Math.min(1, ry + 0.05)
+            if (keys.current.p2Down) ry = Math.max(-1, ry - 0.05)
+            match.current.setRivalPaddle(rx, ry)
+          }
         }
         match.current.step()
       }
@@ -98,10 +139,19 @@ export function PingPongApp({ onBack }: Props) {
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [phase, session.inputMode])
+  }, [phase, session.inputMode, playStyle])
+
+  const applyStyle = (style: PlayStyle) => {
+    if (phase !== 'ready') return
+    setPlayStyle(style)
+    match.current = createPingPongMatch({ humanRival: style === 'webcam2' })
+    setSnap(match.current.snapshot())
+    playCue('click')
+  }
 
   const start = async () => {
     await unlockAudio()
+    match.current = createPingPongMatch({ humanRival: playStyle === 'webcam2' })
     match.current.reset()
     setSnap(match.current.snapshot())
     setPhase('play')
@@ -118,7 +168,7 @@ export function PingPongApp({ onBack }: Props) {
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
             <h1>Table Tennis</h1>
-            <p className="wii-tagline">First to 7 · move the paddle in 3D</p>
+            <p className="wii-tagline">First to 7 · 3D paddles</p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
                 ← Sports Plaza
@@ -128,11 +178,11 @@ export function PingPongApp({ onBack }: Props) {
           {(phase === 'play' || phase === 'finish') && (
             <div className="wii-stats">
               <div className="wii-bubble">
-                <span>You</span>
+                <span>{playStyle === 'webcam2' ? 'P1' : 'You'}</span>
                 <strong>{snap.score.player}</strong>
               </div>
               <div className="wii-bubble">
-                <span>Rival</span>
+                <span>{playStyle === 'webcam2' ? 'P2' : 'Rival'}</span>
                 <strong>{snap.score.rival}</strong>
               </div>
             </div>
@@ -142,15 +192,39 @@ export function PingPongApp({ onBack }: Props) {
               video={session.previewVideo}
               tracking={session.tracking}
               joints={session.overlayJoints}
-              tip="Move wrist over the table"
+              dual={playStyle === 'webcam2'}
+              poseCount={session.poseCount}
+              tip={
+                playStyle === 'webcam2'
+                  ? 'P1 near paddle · P2 far'
+                  : 'Move wrist over table'
+              }
             />
             <div className="wii-panel">
               {phase === 'ready' && (
                 <>
+                  <div className="wii-mode-row">
+                    <button
+                      type="button"
+                      className={playStyle === 'solo' ? 'wii-chip wii-chip-on' : 'wii-chip'}
+                      onClick={() => applyStyle('solo')}
+                    >
+                      Solo
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        playStyle === 'webcam2' ? 'wii-chip wii-chip-on' : 'wii-chip'
+                      }
+                      onClick={() => applyStyle('webcam2')}
+                    >
+                      Same webcam 2P
+                    </button>
+                  </div>
                   <p>
-                    Real table tennis — blue table, net, and paddles. Move your
-                    wrist left/right and up/down to aim the red paddle (or use
-                    WASD / arrows).
+                    {playStyle === 'webcam2'
+                      ? 'Face off on one camera: left player drives the near (red) paddle, right player the far (blue) paddle.'
+                      : 'Move your wrist to aim the red paddle on a real 3D table (or WASD / arrows).'}
                   </p>
                   <div className="wii-actions">
                     <button
@@ -181,13 +255,11 @@ export function PingPongApp({ onBack }: Props) {
                   )}
                 </>
               )}
-              {phase === 'play' && (
-                <p>Keep the rally alive. Serve flips after each point.</p>
-              )}
+              {phase === 'play' && <p>Keep the rally alive across the net.</p>}
               {phase === 'finish' && (
                 <>
                   <p>
-                    {snap.winner === 'player' ? 'You win!' : 'Rival wins.'} Final{' '}
+                    {snap.winner === 'player' ? 'P1 wins!' : 'P2 wins!'} Final{' '}
                     {snap.score.player}-{snap.score.rival}.
                   </p>
                   <button

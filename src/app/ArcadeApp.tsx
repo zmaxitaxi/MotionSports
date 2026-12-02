@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { AdventureApp } from '../sports/adventure/AdventureApp'
 import { PingPongApp } from '../sports/pingpong/PingPongApp'
+import { SoccerApp } from '../sports/soccer/SoccerApp'
 import { SprintApp } from '../sports/sprint/SprintApp'
 import { TennisApp } from '../sports/tennis/TennisApp'
 import '../shared/wii.css'
 import './arcade.css'
 
-export type SportId = 'sprint' | 'pingpong' | 'tennis' | 'adventure'
+export type SportId = 'sprint' | 'pingpong' | 'tennis' | 'soccer'
 
 const SPORTS: Array<{
   id: SportId
@@ -17,25 +17,25 @@ const SPORTS: Array<{
   {
     id: 'sprint',
     title: 'Sprint',
-    blurb: '200 m dash — pump hard, go fast',
+    blurb: '200 m · solo, same webcam 2P, online',
     accent: '#4ea1ff',
   },
   {
     id: 'pingpong',
     title: 'Table Tennis',
-    blurb: '3D paddle — wrist aims over the table',
+    blurb: '3D table · face off on one webcam',
     accent: '#ff8a3d',
   },
   {
     id: 'tennis',
     title: 'Tennis',
-    blurb: 'Wii-style court — lean and swing',
+    blurb: 'Wii court · same-webcam doubles feel',
     accent: '#7ed957',
   },
   {
-    id: 'adventure',
-    title: 'Adventure Run',
-    blurb: 'Full-body jump, lean, and duck',
+    id: 'soccer',
+    title: 'Soccer',
+    blurb: 'Penalties — kick with legs, dive with torso',
     accent: '#ffd84d',
   },
 ]
@@ -52,8 +52,8 @@ export function ArcadeApp() {
   if (sport === 'tennis') {
     return <TennisApp onBack={() => setSport(null)} />
   }
-  if (sport === 'adventure') {
-    return <AdventureApp onBack={() => setSport(null)} />
+  if (sport === 'soccer') {
+    return <SoccerApp onBack={() => setSport(null)} />
   }
 
   return (
@@ -81,7 +81,7 @@ export function ArcadeApp() {
         ))}
       </div>
       <p className="arcade-note">
-        Sprint includes Solo, Same-Mac 2P, and Online rooms — open Sprint to try.
+        Same-webcam 2P works in every sport — stand left for P1, right for P2.
       </p>
     </div>
   )

@@ -13,12 +13,18 @@ export type TennisSnapshot = {
   message: string
 }
 
-export function createTennisMatch() {
+export type TennisOptions = {
+  humanRival?: boolean
+}
+
+export function createTennisMatch(options: TennisOptions = {}) {
+  const humanRival = Boolean(options.humanRival)
   let playerX = 0
   let rivalX = 0
   let ball = { x: 0, y: 0.2, z: -0.4, vx: 0, vz: 0 }
   let score = { player: 0, rival: 0 }
   let swingCooldown = 0
+  let rivalSwingCooldown = 0
   let over = false
   let winner: 'player' | 'rival' | null = null
   let message = 'Move and swing!'
@@ -46,6 +52,10 @@ export function createTennisMatch() {
     playerX = clampX(normalized * 0.85)
   }
 
+  function setRivalX(normalized: number) {
+    rivalX = clampX(normalized * 0.85)
+  }
+
   function swing(power = 1) {
     if (over || swingCooldown > 0 || !rallying) return false
     const near =
@@ -65,9 +75,26 @@ export function createTennisMatch() {
     return true
   }
 
+  function rivalSwing(power = 1) {
+    if (over || !humanRival || rivalSwingCooldown > 0 || !rallying) return false
+    const near =
+      ball.z > 0.15 &&
+      ball.z < 0.9 &&
+      Math.abs(ball.x - rivalX) < 0.4
+    if (!near) return false
+    const offset = ball.x - rivalX
+    ball.vz = -Math.abs(ball.vz) * 0.2 - 1.05 - power * 0.35
+    ball.vx += offset * -1.1
+    ball.y = 0.28
+    rivalSwingCooldown = 0.35
+    message = 'P2 returns!'
+    return true
+  }
+
   function step() {
     if (over) return
     swingCooldown = Math.max(0, swingCooldown - DT)
+    rivalSwingCooldown = Math.max(0, rivalSwingCooldown - DT)
 
     if (!rallying) {
       serveTimer -= DT
@@ -75,19 +102,34 @@ export function createTennisMatch() {
       return
     }
 
-    rivalX = clampX(
-      rivalX +
-        Math.sign(ball.x - rivalX) *
-          Math.min(1.5 * DT, Math.abs(ball.x - rivalX)),
-    )
+    if (!humanRival) {
+      rivalX = clampX(
+        rivalX +
+          Math.sign(ball.x - rivalX) *
+            Math.min(1.5 * DT, Math.abs(ball.x - rivalX)),
+      )
+    }
 
     ball.x += ball.vx * DT
     ball.z += ball.vz * DT
     ball.y = 0.18 + Math.abs(Math.sin((ball.z + 1) * 2.2)) * 0.12
 
-    // Rival auto-return when ball reaches far court.
+    // Far-court return / miss.
     if (ball.z > 0.7 && ball.vz > 0) {
-      if (Math.abs(ball.x - rivalX) < 0.42) {
+      if (humanRival) {
+        // Human must swing; if ball flies past, P1 scores.
+        if (ball.z > 1.05) {
+          score.player += 1
+          rallying = false
+          serveTimer = 0.9
+          message = 'P1 point!'
+          if (score.player >= WIN_SCORE) {
+            over = true
+            winner = 'player'
+            message = 'P1 wins the set!'
+          }
+        }
+      } else if (Math.abs(ball.x - rivalX) < 0.42) {
         ball.vz = -Math.abs(ball.vz) * 0.92 - 0.15
         ball.vx += (playerX - ball.x) * 0.15
         ball.z = 0.7
@@ -108,11 +150,11 @@ export function createTennisMatch() {
       score.rival += 1
       rallying = false
       serveTimer = 0.9
-      message = 'Rival point'
+      message = humanRival ? 'P2 point!' : 'Rival point'
       if (score.rival >= WIN_SCORE) {
         over = true
         winner = 'rival'
-        message = 'Rival wins'
+        message = humanRival ? 'P2 wins the set!' : 'Rival wins'
       }
     }
 
@@ -128,9 +170,10 @@ export function createTennisMatch() {
     ball = { x: 0, y: 0.2, z: -0.4, vx: 0, vz: 0 }
     score = { player: 0, rival: 0 }
     swingCooldown = 0
+    rivalSwingCooldown = 0
     over = false
     winner = null
-    message = 'Move and swing!'
+    message = humanRival ? 'P1 near · P2 far — swing!' : 'Move and swing!'
     serveTimer = 0.7
     rallying = false
   }
@@ -148,7 +191,16 @@ export function createTennisMatch() {
     }
   }
 
-  return { setPlayerX, swing, step, reset, snapshot }
+  return {
+    setPlayerX,
+    setRivalX,
+    swing,
+    rivalSwing,
+    step,
+    reset,
+    snapshot,
+    humanRival,
+  }
 }
 
 export type TennisMatch = ReturnType<typeof createTennisMatch>

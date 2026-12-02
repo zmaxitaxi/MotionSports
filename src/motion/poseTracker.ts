@@ -17,6 +17,10 @@ const IDX = {
   rightWrist: 16,
   leftHip: 23,
   rightHip: 24,
+  leftKnee: 25,
+  rightKnee: 26,
+  leftAnkle: 27,
+  rightAnkle: 28,
 } as const
 
 type JointKey = keyof typeof IDX
@@ -28,10 +32,27 @@ export type OverlayJoint = {
   x: number
   y: number
   confidence: number
+  player?: 0 | 1
+}
+
+export type PlayerPose = {
+  frame: MotionFrame
+  /** Mirrored preview X of shoulder midpoint (0 left … 1 right). */
+  centerX: number
+  overlay: OverlayJoint[]
+}
+
+export type MultiPoseResult = {
+  tMs: number
+  tracking: MotionFrame['tracking']
+  count: number
+  /** Sorted left → right on the mirrored webcam preview. */
+  players: PlayerPose[]
 }
 
 export type PoseTracker = {
   update: (video: HTMLVideoElement, tMs: number) => MotionFrame
+  updateMulti: (video: HTMLVideoElement, tMs: number) => MultiPoseResult
   measureShoulderWidth: (video: HTMLVideoElement, tMs: number) => number | null
   getOverlayJoints: () => OverlayJoint[]
   close: () => void
@@ -56,18 +77,33 @@ function landmarkPoint(
   }
 }
 
+function shoulderCenterX(
+  landmarks: NormalizedLandmark[],
+  mirrored: boolean,
+): number {
+  const left = landmarkPoint(landmarks[IDX.leftShoulder], mirrored)
+  const right = landmarkPoint(landmarks[IDX.rightShoulder], mirrored)
+  if (left && right && left.confidence >= 0.2 && right.confidence >= 0.2) {
+    return (left.position.x + right.position.x) / 2
+  }
+  if (left && left.confidence >= 0.2) return left.position.x
+  if (right && right.confidence >= 0.2) return right.position.x
+  return 0.5
+}
+
 export async function createPoseTracker(
   _profile: Calibration,
-  trackerOptions?: { mirrored?: boolean },
+  trackerOptions?: { mirrored?: boolean; maxPoses?: 1 | 2 },
 ): Promise<PoseTracker> {
   const mirrored = trackerOptions?.mirrored ?? true
+  const maxPoses = trackerOptions?.maxPoses ?? 2
   const vision = await FilesetResolver.forVisionTasks(WASM_ROOT)
   const landmarkerOptions = {
     runningMode: 'VIDEO' as const,
-    numPoses: 1,
-    minPoseDetectionConfidence: 0.45,
-    minPosePresenceConfidence: 0.45,
-    minTrackingConfidence: 0.45,
+    numPoses: maxPoses,
+    minPoseDetectionConfidence: 0.4,
+    minPosePresenceConfidence: 0.4,
+    minTrackingConfidence: 0.4,
   }
   let landmarker: PoseLandmarker
   try {
@@ -82,14 +118,19 @@ export async function createPoseTracker(
     })
   }
 
-  const prev: Partial<Record<Joint, PrevJoint>> = {}
+  const prevBySlot: Array<Partial<Record<Joint, PrevJoint>>> = [{}, {}]
   let readyFrames = 0
   let overlay: OverlayJoint[] = []
 
-  function readJoints(landmarks: NormalizedLandmark[], tMs: number) {
+  function readJoints(
+    landmarks: NormalizedLandmark[],
+    tMs: number,
+    slot: 0 | 1,
+  ) {
     const joints: MotionFrame['joints'] = {}
     const nextOverlay: OverlayJoint[] = []
     let visibleWrists = 0
+    const prev = prevBySlot[slot]!
 
     for (const key of Object.keys(IDX) as JointKey[]) {
       const point = landmarkPoint(landmarks[IDX[key]], mirrored)
@@ -101,6 +142,7 @@ export async function createPoseTracker(
         x: point.position.x,
         y: point.position.y,
         confidence: point.confidence,
+        player: slot,
       })
 
       if (point.confidence < 0.25) continue
@@ -129,37 +171,87 @@ export async function createPoseTracker(
       }
     }
 
-    overlay = nextOverlay
-    return { joints, visibleWrists }
+    return { joints, visibleWrists, overlay: nextOverlay }
   }
 
-  function update(video: HTMLVideoElement, tMs: number): MotionFrame {
+  function updateMulti(
+    video: HTMLVideoElement,
+    tMs: number,
+  ): MultiPoseResult {
     if (video.readyState < 2) {
       readyFrames = 0
       overlay = []
-      return { tMs, tracking: 'acquiring', joints: {} }
+      return { tMs, tracking: 'acquiring', count: 0, players: [] }
     }
 
     const result = landmarker.detectForVideo(video, tMs)
-    const pose = result.landmarks[0]
-    if (!pose) {
+    const poses = result.landmarks ?? []
+    if (poses.length === 0) {
       readyFrames = 0
       overlay = []
-      return { tMs, tracking: 'lost', joints: {} }
+      return { tMs, tracking: 'lost', count: 0, players: [] }
     }
 
-    const { joints, visibleWrists } = readJoints(pose, tMs)
-    if (visibleWrists < 1) {
-      readyFrames = 0
-      return { tMs, tracking: 'acquiring', joints }
-    }
+    const ranked = poses
+      .map((landmarks, index) => ({
+        landmarks,
+        centerX: shoulderCenterX(landmarks, mirrored),
+        index,
+      }))
+      .sort((a, b) => a.centerX - b.centerX)
+      .slice(0, 2)
 
-    readyFrames += 1
+    const players: PlayerPose[] = []
+    const allOverlay: OverlayJoint[] = []
+    let anyReady = false
+
+    ranked.forEach((entry, slotIndex) => {
+      const slot = (slotIndex === 0 ? 0 : 1) as 0 | 1
+      const { joints, visibleWrists, overlay: poseOverlay } = readJoints(
+        entry.landmarks,
+        tMs,
+        slot,
+      )
+      allOverlay.push(...poseOverlay)
+      const tracking =
+        visibleWrists >= 1
+          ? readyFrames >= 1
+            ? 'ready'
+            : 'acquiring'
+          : 'acquiring'
+      if (visibleWrists >= 1) anyReady = true
+      players.push({
+        centerX: entry.centerX,
+        overlay: poseOverlay,
+        frame: { tMs, tracking, joints },
+      })
+    })
+
+    overlay = allOverlay
+    if (anyReady) readyFrames += 1
+    else readyFrames = 0
+
     return {
       tMs,
-      tracking: readyFrames >= 2 ? 'ready' : 'acquiring',
-      joints,
+      tracking: anyReady
+        ? readyFrames >= 2
+          ? 'ready'
+          : 'acquiring'
+        : 'acquiring',
+      count: players.length,
+      players,
     }
+  }
+
+  function update(video: HTMLVideoElement, tMs: number): MotionFrame {
+    const multi = updateMulti(video, tMs)
+    return (
+      multi.players[0]?.frame ?? {
+        tMs,
+        tracking: multi.tracking,
+        joints: {},
+      }
+    )
   }
 
   function measureShoulderWidth(
@@ -188,6 +280,7 @@ export async function createPoseTracker(
 
   return {
     update,
+    updateMulti,
     measureShoulderWidth,
     getOverlayJoints: () => overlay,
     close: () => landmarker.close(),

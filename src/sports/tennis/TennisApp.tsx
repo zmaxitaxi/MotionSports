@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
+import type { MultiPoseResult } from '../../motion/poseTracker'
 import { playCue, unlockAudio } from '../../shared/audio'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
@@ -8,6 +9,7 @@ import { createTennisMatch, type TennisSnapshot } from './match'
 import { TennisScene } from './TennisScene'
 
 type Props = { onBack?: () => void }
+type PlayStyle = 'solo' | 'webcam2'
 
 function poseToCourtX(frame: MotionFrame): number | null {
   const ls = frame.joints.leftShoulder
@@ -26,37 +28,68 @@ function poseSwing(frame: MotionFrame): boolean {
 }
 
 export function TennisApp({ onBack }: Props) {
+  const [playStyle, setPlayStyle] = useState<PlayStyle>('solo')
   const match = useRef(createTennisMatch())
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
   const [snap, setSnap] = useState<TennisSnapshot>(match.current.snapshot())
-  const keys = useRef({ left: false, right: false })
+  const keys = useRef({ left: false, right: false, p2Left: false, p2Right: false })
   const lastSwing = useRef(0)
+  const lastRivalSwing = useRef(0)
 
-  const session = useMotionSession({
-    autoStart: true,
-    onFrame: (frame) => {
-      if (phase !== 'play') return
-      const x = poseToCourtX(frame)
-      if (x !== null) match.current.setPlayerX(x)
-      if (poseSwing(frame) && performance.now() - lastSwing.current > 280) {
+  const onMulti = (result: MultiPoseResult) => {
+    if (phase !== 'play') return
+    if (playStyle === 'webcam2' && result.players.length >= 2) {
+      const p1 = result.players[0]!.frame
+      const p2 = result.players[1]!.frame
+      const x1 = poseToCourtX(p1)
+      const x2 = poseToCourtX(p2)
+      if (x1 != null) match.current.setPlayerX(x1)
+      if (x2 != null) match.current.setRivalX(x2)
+      if (poseSwing(p1) && performance.now() - lastSwing.current > 280) {
         lastSwing.current = performance.now()
         if (match.current.swing(1)) playCue('stride')
       }
-    },
+      if (poseSwing(p2) && performance.now() - lastRivalSwing.current > 280) {
+        lastRivalSwing.current = performance.now()
+        if (match.current.rivalSwing(1)) playCue('stride')
+      }
+      return
+    }
+    const frame = result.players[0]?.frame
+    if (!frame) return
+    const x = poseToCourtX(frame)
+    if (x != null) match.current.setPlayerX(x)
+    if (poseSwing(frame) && performance.now() - lastSwing.current > 280) {
+      lastSwing.current = performance.now()
+      if (match.current.swing(1)) playCue('stride')
+    }
+  }
+
+  const session = useMotionSession({
+    autoStart: true,
+    dual: playStyle === 'webcam2',
+    onMultiFrame: onMulti,
   })
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (event.key === 'a' || event.key === 'ArrowLeft') keys.current.left = true
       if (event.key === 'd' || event.key === 'ArrowRight') keys.current.right = true
+      if (event.key === 'j') keys.current.p2Left = true
+      if (event.key === 'l') keys.current.p2Right = true
       if (event.code === 'Space' && phase === 'play') {
         event.preventDefault()
         if (match.current.swing(1)) playCue('stride')
+      }
+      if (event.key === ';' && phase === 'play' && playStyle === 'webcam2') {
+        if (match.current.rivalSwing(1)) playCue('stride')
       }
     }
     const up = (event: KeyboardEvent) => {
       if (event.key === 'a' || event.key === 'ArrowLeft') keys.current.left = false
       if (event.key === 'd' || event.key === 'ArrowRight') keys.current.right = false
+      if (event.key === 'j') keys.current.p2Left = false
+      if (event.key === 'l') keys.current.p2Right = false
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
@@ -64,7 +97,7 @@ export function TennisApp({ onBack }: Props) {
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
-  }, [phase])
+  }, [phase, playStyle])
 
   useEffect(() => {
     if (phase !== 'play') return
@@ -72,6 +105,7 @@ export function TennisApp({ onBack }: Props) {
     let last = performance.now()
     let alive = true
     let x = 0
+    let x2 = 0
     const tick = (now: number) => {
       if (!alive) return
       const steps = Math.min(30, Math.floor((now - last) / (1000 / 60)))
@@ -80,6 +114,11 @@ export function TennisApp({ onBack }: Props) {
           if (keys.current.left) x = Math.max(-1, x - 0.05)
           if (keys.current.right) x = Math.min(1, x + 0.05)
           match.current.setPlayerX(x)
+          if (playStyle === 'webcam2') {
+            if (keys.current.p2Left) x2 = Math.max(-1, x2 - 0.05)
+            if (keys.current.p2Right) x2 = Math.min(1, x2 + 0.05)
+            match.current.setRivalX(x2)
+          }
         }
         match.current.step()
       }
@@ -98,10 +137,19 @@ export function TennisApp({ onBack }: Props) {
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [phase, session.inputMode])
+  }, [phase, session.inputMode, playStyle])
+
+  const applyStyle = (style: PlayStyle) => {
+    if (phase !== 'ready') return
+    setPlayStyle(style)
+    match.current = createTennisMatch({ humanRival: style === 'webcam2' })
+    setSnap(match.current.snapshot())
+    playCue('click')
+  }
 
   const start = async () => {
     await unlockAudio()
+    match.current = createTennisMatch({ humanRival: playStyle === 'webcam2' })
     match.current.reset()
     setSnap(match.current.snapshot())
     setPhase('play')
@@ -128,11 +176,11 @@ export function TennisApp({ onBack }: Props) {
           {(phase === 'play' || phase === 'finish') && (
             <div className="wii-stats">
               <div className="wii-bubble">
-                <span>You</span>
+                <span>{playStyle === 'webcam2' ? 'P1' : 'You'}</span>
                 <strong>{snap.score.player}</strong>
               </div>
               <div className="wii-bubble">
-                <span>Rival</span>
+                <span>{playStyle === 'webcam2' ? 'P2' : 'Rival'}</span>
                 <strong>{snap.score.rival}</strong>
               </div>
             </div>
@@ -142,15 +190,35 @@ export function TennisApp({ onBack }: Props) {
               video={session.previewVideo}
               tracking={session.tracking}
               joints={session.overlayJoints}
-              tip="Lean + swing arm"
+              dual={playStyle === 'webcam2'}
+              poseCount={session.poseCount}
+              tip={playStyle === 'webcam2' ? 'P1 near · P2 far' : 'Lean + swing'}
             />
             <div className="wii-panel">
               {phase === 'ready' && (
                 <>
+                  <div className="wii-mode-row">
+                    <button
+                      type="button"
+                      className={playStyle === 'solo' ? 'wii-chip wii-chip-on' : 'wii-chip'}
+                      onClick={() => applyStyle('solo')}
+                    >
+                      Solo
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        playStyle === 'webcam2' ? 'wii-chip wii-chip-on' : 'wii-chip'
+                      }
+                      onClick={() => applyStyle('webcam2')}
+                    >
+                      Same webcam 2P
+                    </button>
+                  </div>
                   <p>
-                    Step onto a grass court. Lean left/right to move your Mii,
-                    then swing your arm (or press Space) to return the yellow
-                    ball — first to 4.
+                    {playStyle === 'webcam2'
+                      ? 'Stand side by side: left is near-court P1, right is far-court P2. Both lean and swing.'
+                      : 'Lean left/right to move, swing your arm (or Space) to return — first to 4.'}
                   </p>
                   <div className="wii-actions">
                     <button
@@ -185,8 +253,7 @@ export function TennisApp({ onBack }: Props) {
               {phase === 'finish' && (
                 <>
                   <p>
-                    {snap.winner === 'player' ? 'Set won!' : 'Rival takes the set.'}{' '}
-                    {snap.score.player}-{snap.score.rival}
+                    {snap.message} {snap.score.player}-{snap.score.rival}
                   </p>
                   <button
                     type="button"

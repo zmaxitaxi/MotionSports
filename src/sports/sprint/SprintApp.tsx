@@ -151,7 +151,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     if (style === 'solo') {
       setHint('Solo dash — pump hard against two CPU runners.')
     } else if (style === 'local2') {
-      setHint('Same Mac: P1 uses webcam or A/D · P2 uses J/L.')
+      setHint('Same webcam: stand left (P1) and right (P2) — or A/D vs J/L.')
     } else {
       setHint('Online: host a room or join with a code.')
     }
@@ -285,7 +285,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
         playCue('go')
         setPhase('racing')
         if (playStyle === 'local2') {
-          setHint('P1: A/D or webcam · P2: J/L — keep pumping!')
+          setHint('P1 left / P2 right in frame — or A/D vs J/L!')
         } else if (playStyle === 'online') {
           setHint(
             onlineRoleRef.current === 'guest'
@@ -316,14 +316,27 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       if (!alive) return
       if (now - lastInfer >= 45 && trackerRef.current && cameraRef.current) {
         lastInfer = now
-        const motion = trackerRef.current.update(cameraRef.current.video, now)
-        setTracking(motion.tracking)
+        const multi = trackerRef.current.updateMulti(
+          cameraRef.current.video,
+          now,
+        )
+        setTracking(multi.tracking)
         setOverlayJoints(trackerRef.current.getOverlayJoints())
         if (phase === 'racing' && inputMode === 'camera') {
-          const who: HumanId =
-            onlineRoleRef.current === 'guest' ? 'player2' : 'player'
-          const stride = recognizer.current.update(motion)
-          if (stride) registerStride(who, stride.side, stride.tMs)
+          if (playStyle === 'local2' && multi.players.length >= 2) {
+            const s1 = recognizer.current.update(multi.players[0]!.frame)
+            if (s1) registerStride('player', s1.side, s1.tMs)
+            const s2 = p2Recognizer.current.update(multi.players[1]!.frame)
+            if (s2) registerStride('player2', s2.side, s2.tMs)
+          } else {
+            const who: HumanId =
+              onlineRoleRef.current === 'guest' ? 'player2' : 'player'
+            const motion =
+              multi.players[0]?.frame ??
+              trackerRef.current.update(cameraRef.current.video, now)
+            const stride = recognizer.current.update(motion)
+            if (stride) registerStride(who, stride.side, stride.tMs)
+          }
         }
       }
       frame = requestAnimationFrame(tick)
@@ -333,7 +346,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [previewVideo, phase, inputMode])
+  }, [previewVideo, phase, inputMode, playStyle])
 
   const finishRace = (snap: SprintSnapshot) => {
     setPhase('finish')
@@ -530,7 +543,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     setCameraError(null)
     setHint(
       playStyle === 'local2'
-        ? 'Keyboard: P1 uses A/D · P2 uses J/L.'
+        ? 'Keyboard fallback: P1 A/D · P2 J/L (or share the webcam).'
         : 'Keyboard mode — alternate A and D like running arms.',
     )
   }
@@ -572,7 +585,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
     setPhase('ready')
     setHint(
       playStyle === 'local2'
-        ? 'Same Mac rematch — P1 A/D or webcam · P2 J/L.'
+        ? 'Same webcam rematch — stand left (P1) and right (P2).'
         : inputMode === 'camera'
           ? 'Center yourself, then pump left and right arms.'
           : 'Alternate A and D. Keep a steady cadence.',
@@ -679,6 +692,13 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
               tracking={tracking}
               joints={overlayJoints}
               lastStride={strideFlash}
+              dual={playStyle === 'local2'}
+              poseCount={playStyle === 'local2' ? 2 : 1}
+              tip={
+                playStyle === 'local2'
+                  ? 'P1 left · P2 right'
+                  : 'Pump both arms'
+              }
             />
 
             <div className="wii-panel">
@@ -723,7 +743,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
                   <p>
                     Dash a full <strong>{FINISH_M} m</strong>.{' '}
                     {playStyle === 'local2'
-                      ? 'P1 pumps webcam or A/D; P2 pumps J/L.'
+                      ? 'Share one webcam: stand left (P1) and right (P2), or fall back to A/D vs J/L.'
                       : playStyle === 'online'
                         ? 'Host shares a room code. Each Mac keeps its own camera; only strides sync.'
                         : 'Pump hard — speed jumps with your cadence.'}
