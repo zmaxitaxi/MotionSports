@@ -1,8 +1,8 @@
 .baseball-game .arcade-cue[data-ready="true"] { color: #123c2b; background: #cbf5c4; border-color: #f6ffe6; }
 .baseball-game .game-top .score-strip { max-width: min(40%,220px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .baseball-call { top: 51%; }
-.baseball-timing { display: flex; align-items: center; gap: 9px; width: min(215px,100%); padding: 5px 9px; border: 1px solid #cae3df; border-radius: 7px; background: #173848ed; color: white; font-size: 12px; font-weight: 800; }
-.baseball-timing-track { position: relative; display: flex; flex: 1; height: 8px; }
+.baseball-timing { display: flex; align-items: center; gap: 9px; width: min(320px,100%); padding: 8px 12px; border: 1px solid #cae3df; border-radius: 7px; background: #173848ed; color: white; font-size: clamp(14px,1.4vw,19px); font-weight: 800; }
+.baseball-timing-track { position: relative; display: flex; flex: 1; height: 14px; }
 .baseball-timing-track progress { appearance: none; width: 100%; height: 100%; overflow: hidden; border: 0; border-radius: 5px; background: #57747b; }
 .baseball-timing-track progress::-webkit-progress-bar { background: #57747b; }
 .baseball-timing-track progress::-webkit-progress-value { background: #e5f6fe; }

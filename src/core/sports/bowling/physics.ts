@@ -68,7 +68,7 @@ export function bowlingPathX(input: BowlLaunch, travel: number) {
   return input.laneX + x / -z * travel + hookAmount(input) * hookProgress(travel) ** 2
 }
 
-export function createBowlingWorld(rapier: Rapier, onImpact: (strength: number) => void = () => {}) {
+export function createBowlingWorld(rapier: Rapier, onImpact: (strength: number, kind?: 'rack' | 'pin') => void = () => {}) {
   const world = new rapier.World({ x: 0, y: -9.81, z: 0 })
   world.timestep = BOWLING_STEP
   const queue = new rapier.EventQueue(true)
@@ -80,6 +80,7 @@ export function createBowlingWorld(rapier: Rapier, onImpact: (strength: number) 
     .setMass(6.8).setFriction(0.19).setRestitution(0.10), ball)
   const pins: Pin[] = []
   let elapsed = 0
+  let contactedRack = false
   let lastImpact = 0
   let settledFor = 0
   let gutter: { time: number; x: number; y: number; side: number } | null = null
@@ -125,6 +126,7 @@ export function createBowlingWorld(rapier: Rapier, onImpact: (strength: number) 
     ball.setAngvel({ x: velocity.z / BALL_RADIUS, y: hook * 16, z: -velocity.x / BALL_RADIUS }, true)
     rolling = true
     elapsed = 0
+    contactedRack = false
     lastImpact = -1
     settledFor = 0
     gutter = null
@@ -143,9 +145,17 @@ export function createBowlingWorld(rapier: Rapier, onImpact: (strength: number) 
     }
     world.step(queue)
     let impact = 0
-    queue.drainContactForceEvents(event => { impact = Math.max(impact, event.totalForceMagnitude()) })
-    if (impact > 40 && elapsed - lastImpact > 0.09) {
-      onImpact(clamp(Math.log(impact) / 8, 0.25, 1))
+    let rackContact = false
+    queue.drainContactForceEvents(event => {
+      impact = Math.max(impact, event.totalForceMagnitude())
+      if (event.collider1() === ballShape.handle || event.collider2() === ballShape.handle) rackContact = true
+    })
+    if (rackContact && !contactedRack) {
+      contactedRack = true
+      onImpact(clamp(Math.log(Math.max(impact, 1)) / 8, 0.4, 1), pins.length > 3 ? 'rack' : 'pin')
+      lastImpact = elapsed
+    } else if (contactedRack && impact > 40 && elapsed - lastImpact > 0.13) {
+      onImpact(clamp(Math.log(impact) / 8, 0.25, 1) * 0.55)
       lastImpact = elapsed
     }
 

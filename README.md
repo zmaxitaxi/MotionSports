@@ -46,7 +46,7 @@ Mute lives on the Sprint screen. Best solo finish time is stored in `localStorag
 
 ## Branch for collaborators
 
-Start from `main`. Sports Plaza games live in `src/sports/`. Bowling, Archery, Baseball, Boxing, and Championship share `/core/`. The Arcade uses the shared camera setup and player avatars. The original Boxing development entry is at `/src/sports/boxing/dev/`.
+Start from `main`. Sports Plaza games live in `src/sports/`. Bowling, Archery, Baseball, Boxing, solo Sprint, solo Table Tennis, Human Tetris, and Championship share `/core/`. The Arcade uses the shared camera setup and player avatars. The original Boxing development entry is at `/src/sports/boxing/dev/`.
 
 ## Camera arcade
 
@@ -56,8 +56,13 @@ Open **Boxing**, **Baseball**, or **Bowling, Archery & Championship** from Sport
 
 - **Bowling.** Play ten frames with standard strike and spare scoring. Aim for five seconds, hold inside the ring, then swing back and forward to roll. Snap your wrist left or right at release to hook the ball, or use **A** and **D** in keyboard mode. After each frame, the camera faces your avatar and shows a bowling scorecard with strike and spare callouts.
 - **Archery.** Match your drawing wrist to the outline. Aim with one hand while pinching your thumb and index finger on the other hand and drawing back. When the grip locks, separate your thumb and index finger to shoot.
-- **Baseball.** Set your batting hand to the side and swing across as the pitch approaches. The ball camera follows hits toward the outfield and fences.
+- **Baseball.** Start with your hand on your batting side. A short sweep across your body during the green timing zone scores contact. The ball camera follows hits toward the outfield and fences.
 - **Boxing.** The fighters face each other as they move. The aerial camera follows your translucent athlete through the bout. Move either hand to punch and hold one wrist with your other hand to guard.
+- **Sprint.** Run the 200 m solo race at Harbor Track. Your results include time and stride consistency.
+- **Table Tennis.** Return shots at Cove Table Club. A soft return has a blue outline, and a slam leaves an orange trail.
+- **Human Tetris.** Enable the camera and match the scaled silhouette before the scan. The results show your pose scores and average.
 - **Camera view.** Choose Corner, Split screen, or Hide camera during a game. Visible previews draw the tracked body joints and the drawing hand when Archery recognizes it.
 
 The plan includes the shared motion interfaces, the Sprint and Boxing workstreams, and the release checks. [Motion Sports plan](./PLAN.md)
+
+Vercel builds both Sports Plaza at `/` and the camera arcade at `/core/` from the repository root with `npm run build`. Audio recording credits are in [public/art/audio/CREDITS.md](public/art/audio/CREDITS.md).

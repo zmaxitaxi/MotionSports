@@ -70,8 +70,10 @@ export function createRound(
         celebration: result.ringScore === 10,
       }
     }
-    if (feedback.celebration) playCue('win')
-    else if (result.sport === 'archery' && result.ringScore > 0) playCue('hit')
+    if (result.sport === 'archery' && result.ringScore > 0) {
+      playCue('target')
+      if (result.ringScore === 10) playCue('win')
+    }
     phase = 'feedback'
     feedbackTime = 0
     onChange(snapshot())

@@ -97,7 +97,7 @@ export default function Game({
       if (sport === 'bowling') {
         const rapier = await loadRapier()
         if (closed) return
-        world = createBowlingWorld(rapier, strength => playCue('impact', strength))
+        world = createBowlingWorld(rapier, (strength, kind) => playCue(kind ?? 'impact', strength))
       }
       if (!closed) setRound(createRound(sport, turn.id, world, setSnapshot, (score, attempts) => finish.current(score, attempts)))
     }

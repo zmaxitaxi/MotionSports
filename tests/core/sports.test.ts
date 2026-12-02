@@ -6,6 +6,7 @@ import { addDelivery, bowlingCard } from '../../src/core/sports/bowling/scoring'
 import { BALL_START_Z, bowlingPathX, createBowlingWorld, GUTTER_CENTER_X, loadRapier } from '../../src/core/sports/bowling/physics'
 import { createRound } from '../../src/core/app/round'
 import { ScoreOverlay } from '../../src/core/visuals/ScoreOverlay'
+import * as audio from '../../src/core/shared/audio'
 import { personalBest, savePersonalBest } from '../../src/core/shared/records'
 import { matchReducer, newMatch, standings } from '../../src/core/championship/match'
 import type { Player, TurnScore } from '../../src/core/championship/match'
@@ -42,12 +43,7 @@ describe('ten-frame bowling score', () => {
     const rolls = [0, 10, 6, 1, ...Array(7).fill(10), 10, 7, 3]
     let delivered = 0
     const world = createBowlingWorld(await loadRapier())
-    const speak = vi.fn()
-    vi.stubGlobal('window', { speechSynthesis: { speak, getVoices: () => [{ localService: true, lang: 'en-US' }] } })
-    vi.stubGlobal('SpeechSynthesisUtterance', class {
-      readonly text: string
-      constructor(text: string) { this.text = text }
-    })
+    const announce = vi.spyOn(audio, 'announceBowling')
     try {
       const finish = vi.fn()
       const round = createRound('bowling', 14, { ...world, step: () => ({ pins: rolls[delivered++], gutter: false }) }, () => {}, finish)
@@ -73,11 +69,11 @@ describe('ten-frame bowling score', () => {
       expect(recaps).toEqual(Array.from({ length: 10 }, (_, i) => i + 1))
       expect(round.phase()).toBe('finished')
       expect(finish).toHaveBeenCalledExactlyOnceWith(bowlingCard(rolls).total, rolls)
-      expect(speak).toHaveBeenCalledWith(expect.objectContaining({ text: 'Strike!' }))
-      expect(speak).toHaveBeenCalledWith(expect.objectContaining({ text: 'Spare!' }))
+      expect(announce).toHaveBeenCalledWith('Strike!')
+      expect(announce).toHaveBeenCalledWith('Spare!')
     } finally {
       world.dispose()
-      vi.unstubAllGlobals()
+      announce.mockRestore()
     }
   })
 

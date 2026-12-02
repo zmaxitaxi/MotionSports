@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { lazy, Suspense, type FormEvent } from 'react'
 import { ArrowRight, Camera, Keyboard, RotateCcw, Trophy } from 'lucide-react'
 import { matchReducer, newMatch, SPORTS, standings } from '../championship/match'
 import type { AvatarVariant, Match, Mode, Player, Turn } from '../championship/match'
@@ -16,8 +16,12 @@ import CameraPreview from './CameraPreview'
 import Game from './Game'
 import './app.css'
 
+import type { PortedSport } from '../visuals/arcadeSports'
+
+const ArcadeGame = lazy(() => import('../visuals/ArcadeGame'))
+const HumanTetrisGame = lazy(() => import('../visuals/HumanTetrisGame'))
+const BoxingBout = lazy(() => import('../visuals/BoxingBout'))
 const BaseballGame = lazy(() => import('../visuals/BaseballGame'))
-const BoxingGame = lazy(() => import('../visuals/BoxingBout'))
 
 const variants: { color: AvatarVariant; label: string }[] = [
   { color: 'mint', label: 'Mint' }, { color: 'coral', label: 'Coral' }, { color: 'violet', label: 'Violet' },
@@ -32,10 +36,8 @@ const tutorial: Record<Sport, string[]> = {
 }
 
 type InputMode = 'camera' | 'keyboard'
-type StyledSport = 'baseball' | 'boxing'
-type Page = 'title' | 'profile' | 'arcade' | 'roster' | 'match' | StyledSport
-
-function entrySport(): StyledSport | null {
+type Page = 'title' | 'profile' | 'arcade' | 'roster' | 'match' | 'ported-game' | 'human-tetris' | 'boxing' | 'baseball'
+function entrySport(): 'baseball' | 'boxing' | null {
   if (typeof window === 'undefined') return null
   const sport = new URLSearchParams(window.location.search).get('sport')
   return sport === 'baseball' || sport === 'boxing' ? sport : null
@@ -124,6 +126,7 @@ export default function App() {
   const [page, go] = useState<Page>('title')
   const [entry] = useState(entrySport)
   const pendingEntry = useRef(entry)
+  const [portedSport, setPortedSport] = useState<PortedSport>('sprint')
   const [mode, setMode] = useState<InputMode>('camera')
   const [player, setPlayer] = useState(() => makePlayer(1))
   const [roster, setRoster] = useState(() => [makePlayer(1), makePlayer(2)])
@@ -183,7 +186,7 @@ export default function App() {
     setCameraError('')
   }
 
-  function startCamera(deviceId = cameraChoice.current) {
+  function startCamera(deviceId = cameraChoice.current, keyboardFallback = true) {
     stopCamera()
     unlockAudio()
     const controller = new AbortController()
@@ -194,7 +197,7 @@ export default function App() {
       lastPose.current = null
       setConnection(undefined)
       setStartingCamera(false)
-      setCameraError(cameraMessage(error))
+      setCameraError(cameraMessage(error, keyboardFallback))
     }
     void connectCamera(controller.signal, onPose, failed, deviceId).then(active => {
       if (controller.signal.aborted || capture.current !== controller) active.close()
@@ -243,7 +246,7 @@ export default function App() {
   function backToArcade() {
     pending.current = null
     setSetup(null)
-    if (startingCamera) stopCamera()
+    if (startingCamera || (page === 'human-tetris' && mode === 'keyboard')) stopCamera()
     dispatch({ type: 'clear' })
     go('arcade')
   }
@@ -272,9 +275,19 @@ export default function App() {
   }
 
   function select(selected: ArcadeMode) {
-    if (selected === 'baseball' || selected === 'boxing') {
+    if (selected === 'boxing' || selected === 'baseball') {
       unlockAudio()
       go(selected)
+      return
+    }
+    if (selected === 'human-tetris') {
+      go('human-tetris')
+      return
+    }
+    if (selected === 'sprint' || selected === 'table-tennis') {
+      unlockAudio()
+      setPortedSport(selected)
+      go('ported-game')
       return
     }
     if (selected === 'championship') {
@@ -305,13 +318,13 @@ export default function App() {
 
   const turn = match?.turns[match.cursor]
   const playing = page === 'match' && match?.phase === 'playing'
-  const cameraStatus = connection ? 'Camera active' : startingCamera ? 'Starting camera' : mode === 'keyboard' ? 'Keyboard' : 'Camera off'
+  const Venue = page === 'baseball' ? BaseballGame : page === 'boxing' ? BoxingBout : null
+  const cameraStatus = connection ? 'Camera active' : startingCamera ? 'Starting camera'
+    : mode === 'keyboard' && page !== 'human-tetris' ? 'Keyboard' : 'Camera off'
 
-  const Venue = page === 'baseball' ? BaseballGame : page === 'boxing' ? BoxingGame : null
-
-  return <ConsoleFrame onHome={home} cameraStatus={cameraStatus} muted={muted} immersive={playing || !!Venue}
+  return <ConsoleFrame onHome={home} cameraStatus={cameraStatus} muted={muted} immersive={playing || page === 'ported-game' || !!Venue} showHeader={page !== 'human-tetris'}
     onToggleMute={() => { unlockAudio(); muteAudio(!muted); setMuted(!muted) }}>
-    {page === 'title' && <TitleScreen onStart={() => openProfile('camera')} onKeyboard={() => openProfile('keyboard')} initialMode={entry ?? undefined} />}
+    {page === 'title' && <TitleScreen initialMode={entry ?? undefined} onStart={() => openProfile('camera')} onKeyboard={() => openProfile('keyboard')} />}
     {page === 'profile' && !setup && <main className="screen-panel profile-panel">
       <h1 className="screen-heading">Choose your player</h1>
       <form onSubmit={confirmProfile}>
@@ -331,6 +344,14 @@ export default function App() {
     {Venue && <Suspense fallback={<div className="screen-panel" role="status">Opening venue…</div>}>
       <Venue key={page} player={player} mode={mode} calibration={profiles[profileKey(player)]} readPose={readPose} video={connection?.video}
         cameraError={cameraError} onRetryCamera={() => startCamera()} onKeyboard={useKeyboard} onExit={backToArcade} />
+    </Suspense>}
+    {page === 'ported-game' && <Suspense fallback={<div className="screen-panel" role="status">Opening venue…</div>}>
+      <ArcadeGame key={portedSport} sport={portedSport} player={player} mode={mode} calibration={profiles[profileKey(player)]} readPose={readPose} video={connection?.video}
+        cameraError={cameraError} onRetryCamera={() => startCamera()} onKeyboard={useKeyboard} onExit={backToArcade} />
+    </Suspense>}
+    {page === 'human-tetris' && <Suspense fallback={<div className="ht-loading" role="status">Opening Human Tetris…</div>}>
+      <HumanTetrisGame video={connection?.video} readPose={readPose} startingCamera={startingCamera} cameraError={cameraError}
+        onEnableCamera={() => startCamera(undefined, false)} onExit={backToArcade} />
     </Suspense>}
     {page === 'roster' && <main className="screen-panel roster-panel">
       <h1 className="screen-heading">Championship</h1>

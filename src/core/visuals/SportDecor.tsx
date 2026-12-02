@@ -1,34 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo } from 'react'
 import type {} from '@react-three/fiber'
-import { BackSide, Color, InstancedMesh, Object3D, RepeatWrapping, Vector2 } from 'three'
+import { BackSide, Color, RepeatWrapping, Vector2 } from 'three'
 import { ARROW_ORIGIN } from '../sports/archery/physics'
 import { metersPerYard, targetYards } from './rangeDistance'
 import { GUTTER_CENTER_X, RACK } from '../sports/bowling/physics'
 import { AthleteModel } from './AthleteModel'
 import { bowlingMural, laneDisplay, laneNumbers, mapleFinish, yardageFace } from './VenueTextures'
 
-type Vec = [number,number,number]
-type Piece = { at: Vec; size: Vec; color: string; tilt?: Vec }
-const piece=(at: Vec,size: Vec,color: string,tilt?: Vec): Piece=>({at,size,color,tilt})
-
-function Batch({ pieces, children, smooth=false }: { pieces: Piece[]; children: ReactNode; smooth?: boolean }) {
-  const ref=useRef<InstancedMesh>(null)
-  useLayoutEffect(()=>{
-    const mesh=ref.current
-    if(!mesh)return
-    const object=new Object3D(), tint=new Color()
-    pieces.forEach(({at,size,color,tilt=[0,0,0]},i)=>{
-      object.position.set(...at);object.scale.set(...size);object.rotation.set(...tilt);object.updateMatrix()
-      mesh.setMatrixAt(i,object.matrix);mesh.setColorAt(i,tint.set(color))
-    })
-    mesh.instanceMatrix.needsUpdate=true
-    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
-    mesh.computeBoundingSphere()
-  },[pieces])
-  return <instancedMesh ref={ref} args={[undefined,undefined,pieces.length]}>
-    {children}<meshStandardMaterial roughness={.85} flatShading={!smooth}/>
-  </instancedMesh>
-}
+import { Batch, piece, type Piece, type Vec } from './VenueBatch'
 
 const pitch=1.72
 const laneCount = 15

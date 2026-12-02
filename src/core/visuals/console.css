@@ -240,3 +240,15 @@ body { margin: 0; background: var(--ms-ground); }
   .game-helper { gap: 3px; }
   .game-helper .tracking-note { padding: 3px 8px; }
 }
+
+.ms-arcade .ms-mode-list { gap: clamp(7px,1.2vh,13px); }
+.ms-arcade .ms-choice { padding-block: clamp(6px,1.1vh,14px); }
+.ms-lineup { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.ms-lineup button { justify-content: center; line-height: 1.1; min-height: 34px; }
+@media (max-width: 670px) {
+  .ms-arcade .ms-mode-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ms-arcade .ms-choice { gap: 6px; min-height: 47px; padding: 6px 8px; grid-template-columns: auto 1fr; }
+  .ms-arcade .ms-choice > svg:last-child { display: none; }
+  .ms-arcade .ms-choice > span:nth-child(2) { font-size: clamp(14px,4vw,18px); }
+  .ms-arcade .ms-control-disc { width: 29px; }
+}

@@ -2,6 +2,7 @@ import type { NormalizedLandmark, PoseLandmarker as Landmarker } from '@mediapip
 import type { Joint, Joints, Point, PoseSample } from './types'
 
 const indices: Record<Joint, number> = {
+  nose: 0,
   leftShoulder: 11, rightShoulder: 12, leftElbow: 13, rightElbow: 14, leftWrist: 15, rightWrist: 16, leftHip: 23, rightHip: 24,
   leftIndex: 19, rightIndex: 20, leftPinky: 17, rightPinky: 18,
   leftKnee: 25, rightKnee: 26, leftAnkle: 27, rightAnkle: 28,
@@ -51,12 +52,17 @@ async function loadPose() {
   }
 }
 
-export function cameraMessage(error: unknown): string {
+export function cameraMessage(error: unknown, keyboardFallback = true): string {
   const name = error instanceof Error ? error.name : ''
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Camera access was blocked. Allow it in the browser or play with keyboard.'
-  if (name === 'NotFoundError') return 'No webcam was found. Connect one to try again, or play with keyboard.'
+  if (name === 'NotAllowedError' || name === 'SecurityError') return keyboardFallback
+    ? 'Camera access was blocked. Allow it in the browser or play with keyboard.'
+    : 'Camera access was blocked. Allow it in the browser and try again.'
+  if (name === 'NotFoundError') return keyboardFallback
+    ? 'No webcam was found. Connect one to try again, or play with keyboard.'
+    : 'No webcam was found. Connect one and try again.'
   if (name === 'NotReadableError') return 'The webcam is busy. Close other camera apps and try again.'
-  return 'The camera or motion model could not start. Try again or play with keyboard.'
+  return keyboardFallback ? 'The camera or motion model could not start. Try again or play with keyboard.'
+    : 'The camera or motion model could not start. Try again.'
 }
 
 export async function connectCamera(

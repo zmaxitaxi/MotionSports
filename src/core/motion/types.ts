@@ -1,6 +1,6 @@
 export type Side = 'left' | 'right'
 export type Sport = 'bowling' | 'archery'
-export type Joint = `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Index' | 'Pinky' | 'Hip' | 'Knee' | 'Ankle'}`
+export type Joint = 'nose' | `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Index' | 'Pinky' | 'Hip' | 'Knee' | 'Ankle'}`
 export type Vec2 = { x: number; y: number }
 export type Point = { position: Vec2; confidence: number; depth?: number }
 export type Joints<T> = Partial<Record<Joint, T>>
@@ -37,6 +37,7 @@ export type AttemptResult = Attempt & (
 export const FRESH_POSE_MS = 220
 export const JOINT_CONFIDENCE = 0.6
 export const JOINTS: Joint[] = [
+  'nose',
   'leftShoulder', 'rightShoulder', 'leftElbow', 'rightElbow', 'leftWrist', 'rightWrist', 'leftHip', 'rightHip',
   'leftIndex', 'rightIndex', 'leftPinky', 'rightPinky',
   'leftKnee', 'rightKnee', 'leftAnkle', 'rightAnkle',

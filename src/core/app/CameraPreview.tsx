@@ -9,6 +9,7 @@ type Props = {
   readPose: () => CameraFrame | null
   readHand?: () => GripSample | null
   showLegs?: boolean
+  blurBackdrop?: boolean
   className?: string
 }
 
@@ -25,25 +26,31 @@ const fullBodyEdges: [Joint, Joint][] = [
 const upperBodyJoints = JOINTS.filter(joint => !joint.endsWith('Knee') && !joint.endsWith('Ankle'))
 const fingers = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [0, 9, 10, 11, 12], [0, 13, 14, 15, 16], [0, 17, 18, 19, 20]]
 
-export default function CameraPreview({ video, readPose, readHand, showLegs = false, className = '' }: Props) {
+export default function CameraPreview({ video, readPose, readHand, showLegs = false, blurBackdrop = false, className = '' }: Props) {
   const preview = useRef<HTMLVideoElement>(null)
+  const backdrop = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    const node = preview.current
-    if (!node || !video?.srcObject) return
-    node.srcObject = video.srcObject
+    if (!video?.srcObject) return
+    const nodes = [backdrop.current, preview.current].filter(node => node !== null)
+    for (const node of nodes) node.srcObject = video.srcObject
     const resume = () => {
-      if (document.visibilityState === 'visible' && node.paused) void node.play().catch(() => {})
+      if (document.hidden) return
+      for (const node of nodes) {
+        if (node.paused) void node.play().catch(() => {})
+      }
     }
     resume()
     const timer = window.setInterval(resume, 900)
     return () => {
       window.clearInterval(timer)
-      node.pause()
-      node.srcObject = null
+      for (const node of nodes) {
+        node.pause()
+        node.srcObject = null
+      }
     }
-  }, [video])
+  }, [video, blurBackdrop])
 
   useEffect(() => {
     const node = canvas.current
@@ -119,7 +126,10 @@ export default function CameraPreview({ video, readPose, readHand, showLegs = fa
   }, [readPose, readHand, showLegs, video])
 
   return <div className={('camera-preview ' + className).trim()} aria-label="Mirrored webcam preview">
-    <div className="camera-feed">{video && <video ref={preview} playsInline muted autoPlay aria-hidden="true" />}</div>
+    <div className="camera-feed">{video && <>
+      {blurBackdrop && <video className="camera-backdrop" ref={backdrop} playsInline muted autoPlay aria-hidden="true" />}
+      <video ref={preview} playsInline muted autoPlay aria-hidden="true" />
+    </>}</div>
     {video && <canvas className="camera-skeleton" ref={canvas} aria-hidden="true" />}
   </div>
 }
