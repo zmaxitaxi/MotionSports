@@ -29,6 +29,7 @@ export function OnlineLobby({
   character,
   playerName,
   difficulty,
+  mode: _mode,
 }: Props) {
   const lobby = useRef<PlazaLobby | null>(null)
   const mePlayer = useMemo<RemotePlayer>(
@@ -85,14 +86,14 @@ export function OnlineLobby({
       setFriend(msg.player)
       setLinked(true)
       setStatus('Friend connected')
-      lobby.current?.send({ type: 'hello', player: meRef.current })
+      lobby.current?.send({
+        type: 'hello',
+        role: lobby.current.role,
+        player: meRef.current,
+      })
     }
     if (msg.type === 'ready') {
-      setFriend((prev) =>
-        prev
-          ? { ...prev, ready: msg.ready, name: msg.name || prev.name }
-          : prev,
-      )
+      setFriend((prev) => (prev ? { ...prev, ready: msg.ready } : prev))
     }
     if (msg.type === 'start') {
       setPlaying(true)
@@ -109,14 +110,21 @@ export function OnlineLobby({
     setError(null)
     try {
       lobby.current?.destroy()
-      const next = createPlazaLobby()
+      const next = await createPlazaLobby({
+        role: 'host',
+        onMessage,
+        onStatus: setStatus,
+        onConnected: () => setLinked(true),
+        onDisconnected: () => {
+          setLinked(false)
+          setFriend(null)
+        },
+      })
       lobby.current = next
-      const room = await next.host(onMessage)
-      setCode(room)
-      setLinked(false)
+      setCode(next.code)
       setFriend(null)
       setReadyMe(false)
-      setStatus('Share this code — waiting for friend')
+      setStatus(`Room ${next.code} — waiting for friend`)
       playCue('beep')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not host')
@@ -127,13 +135,27 @@ export function OnlineLobby({
     setError(null)
     try {
       lobby.current?.destroy()
-      const next = createPlazaLobby()
+      const next = await createPlazaLobby({
+        role: 'guest',
+        code: joinCode.trim(),
+        onMessage,
+        onStatus: setStatus,
+        onConnected: () => {
+          setLinked(true)
+          next.send({
+            type: 'hello',
+            role: 'guest',
+            player: meRef.current,
+          })
+        },
+        onDisconnected: () => {
+          setLinked(false)
+          setFriend(null)
+        },
+      })
       lobby.current = next
-      await next.join(joinCode.trim(), onMessage)
-      setCode(joinCode.trim().toUpperCase())
-      setLinked(true)
-      setStatus('Joined — say hello')
-      next.send({ type: 'hello', player: meRef.current })
+      setCode(next.code)
+      setStatus(`Joined ${next.code}`)
       playCue('beep')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not join')
@@ -143,15 +165,16 @@ export function OnlineLobby({
   const toggleReady = () => {
     const ready = !readyMe
     setReadyMe(ready)
-    lobby.current?.send({
-      type: 'ready',
-      ready,
-      name: meRef.current.name,
-    })
+    lobby.current?.send({ type: 'ready', ready })
   }
 
   const startMatch = () => {
-    lobby.current?.send({ type: 'start', sport: 'basketball' })
+    lobby.current?.send({
+      type: 'start',
+      sport: 'basketball',
+      difficulty,
+      mode: 'challenge',
+    })
     setPlaying(true)
     setMyScore(null)
     setTheirScore(null)
@@ -160,7 +183,7 @@ export function OnlineLobby({
 
   const finished = (score: number) => {
     setMyScore(score)
-    lobby.current?.send({ type: 'score', score })
+    lobby.current?.send({ type: 'score', sport: 'basketball', score, done: true })
   }
 
   if (playing) {
