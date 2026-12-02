@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
 import type { MultiPoseResult } from '../../motion/poseTracker'
 import { playCue, unlockAudio } from '../../shared/audio'
+import { RoleBanner } from '../../shared/RoleBanner'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
 import '../../shared/wii.css'
@@ -104,6 +105,7 @@ export function PingPongApp({ onBack }: Props) {
     let py = 0
     let rx = 0
     let ry = 0
+    let hits = match.current.snapshot().hitCount
     const tick = (now: number) => {
       if (!alive) return
       const steps = Math.min(30, Math.floor((now - last) / (1000 / 60)))
@@ -126,6 +128,10 @@ export function PingPongApp({ onBack }: Props) {
       }
       if (steps > 0) last += steps * (1000 / 60)
       const next = match.current.snapshot()
+      if (next.hitCount > hits) {
+        hits = next.hitCount
+        playCue('paddle')
+      }
       setSnap(next)
       if (next.over) {
         setPhase('finish')
@@ -175,6 +181,17 @@ export function PingPongApp({ onBack }: Props) {
               </button>
             )}
           </header>
+          {phase === 'play' && (
+            <RoleBanner
+              title={playStyle === 'webcam2' ? 'NEAR-SIDE PADDLE (P1)' : 'THIS END'}
+              detail={
+                playStyle === 'webcam2'
+                  ? 'P1 controls the near paddle · P2 the far end'
+                  : 'You control the near paddle — rival is across the table'
+              }
+              tone="neutral"
+            />
+          )}
           {(phase === 'play' || phase === 'finish') && (
             <div className="wii-stats">
               <div className="wii-bubble">

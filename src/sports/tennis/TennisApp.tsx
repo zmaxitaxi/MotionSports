@@ -8,6 +8,7 @@ import {
 } from '../../motion/playerLock'
 import type { MultiPoseResult, OverlayJoint } from '../../motion/poseTracker'
 import { playCue, unlockAudio } from '../../shared/audio'
+import { RoleBanner } from '../../shared/RoleBanner'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
 import '../../shared/wii.css'
@@ -155,7 +156,7 @@ export function TennisApp({ onBack }: Props) {
         match.current.setPlayerX(relativeLean(bound.p1.frame, p1Lock))
         if (poseSwing(bound.p1.frame) && performance.now() - lastSwing.current > 300) {
           lastSwing.current = performance.now()
-          if (match.current.swing(1)) playCue('stride')
+          if (match.current.swing(1)) playCue('racket')
         }
       }
       if (bound.p2) {
@@ -165,7 +166,7 @@ export function TennisApp({ onBack }: Props) {
           performance.now() - lastRivalSwing.current > 300
         ) {
           lastRivalSwing.current = performance.now()
-          if (match.current.rivalSwing(1)) playCue('stride')
+          if (match.current.rivalSwing(1)) playCue('racket')
         }
       }
       return
@@ -179,7 +180,7 @@ export function TennisApp({ onBack }: Props) {
     if (x != null) match.current.setPlayerX(x)
     if (poseSwing(frame) && performance.now() - lastSwing.current > 280) {
       lastSwing.current = performance.now()
-      if (match.current.swing(1)) playCue('stride')
+      if (match.current.swing(1)) playCue('racket')
     }
   }
 
@@ -207,10 +208,10 @@ export function TennisApp({ onBack }: Props) {
       if (event.key === 'l') keys.current.p2Right = true
       if (event.code === 'Space' && phase === 'play') {
         event.preventDefault()
-        if (match.current.swing(1)) playCue('stride')
+        if (match.current.swing(1)) playCue('racket')
       }
       if (event.key === ';' && phase === 'play' && playStyle === 'webcam2') {
-        if (match.current.rivalSwing(1)) playCue('stride')
+        if (match.current.rivalSwing(1)) playCue('racket')
       }
     }
     const up = (event: KeyboardEvent) => {
@@ -390,6 +391,17 @@ export function TennisApp({ onBack }: Props) {
             )}
           </header>
 
+          {phase === 'play' && (
+            <RoleBanner
+              title={playStyle === 'webcam2' ? 'NEAR COURT (P1)' : 'THIS SIDE'}
+              detail={
+                playStyle === 'webcam2'
+                  ? 'P1 is the near Mii · P2 is across the net'
+                  : 'You are the near Mii — rival is across the net'
+              }
+              tone="neutral"
+            />
+          )}
           {(phase === 'play' || phase === 'finish' || phase === 'countdown') && (
             <div className="wii-stats">
               <div className="wii-bubble">

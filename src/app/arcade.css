@@ -29,16 +29,16 @@
 
 .arcade-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.9rem;
-  max-width: 880px;
-  width: min(880px, 100%);
+  max-width: 960px;
+  width: min(960px, 100%);
 }
 
 .arcade-hero,
 .arcade-note {
-  max-width: 880px;
-  width: min(880px, 100%);
+  max-width: 960px;
+  width: min(960px, 100%);
 }
 
 .arcade-card {
@@ -90,7 +90,13 @@
   font-weight: 700;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
+  .arcade-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
   .arcade-grid {
     grid-template-columns: 1fr;
   }

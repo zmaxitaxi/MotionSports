@@ -14,6 +14,8 @@ export type PingPongSnapshot = {
   rallying: boolean
   over: boolean
   winner: 'player' | 'rival' | null
+  /** Increments on paddle contact for SFX. */
+  hitCount: number
   /** Kept for older callers / tests that used 2D paddle Y. */
   playerY: number
   rivalY: number
@@ -36,6 +38,7 @@ export function createPingPongMatch(options: PingPongOptions = {}) {
   let winner: 'player' | 'rival' | null = null
   let serveTimer = 0.7
   let bounces = 0
+  let hitCount = 0
 
   function clamp(v: number, min: number, max: number) {
     return Math.max(min, Math.min(max, v))
@@ -156,6 +159,7 @@ export function createPingPongMatch(options: PingPongOptions = {}) {
       ball.vx += ox * 0.9
       ball.vy = 0.65 + player.y * 0.8
       bounces = 0
+      hitCount += 1
     } else if (rivalHit) {
       const ox = (ball.x - rival.x) / 0.3
       ball.z = 1.05
@@ -163,6 +167,7 @@ export function createPingPongMatch(options: PingPongOptions = {}) {
       ball.vx += ox * 0.7
       ball.vy = 0.55
       bounces = 0
+      hitCount += 1
     }
 
     if (ball.z < -TABLE_HALF_L - 0.35) point('rival')
@@ -185,6 +190,7 @@ export function createPingPongMatch(options: PingPongOptions = {}) {
     winner = null
     serveTimer = 0.7
     bounces = 0
+    hitCount = 0
   }
 
   function snapshot(): PingPongSnapshot {
@@ -197,6 +203,7 @@ export function createPingPongMatch(options: PingPongOptions = {}) {
       rallying,
       over,
       winner,
+      hitCount,
       playerY: player.y,
       rivalY: rival.y,
     }

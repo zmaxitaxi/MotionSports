@@ -1,8 +1,8 @@
 /** Correct sport balls for each game. */
 
-export function SoccerBall({
+export function BaseballBall({
   position,
-  radius = 0.2,
+  radius = 0.085,
 }: {
   position: [number, number, number]
   radius?: number
@@ -11,21 +11,51 @@ export function SoccerBall({
   return (
     <group position={position}>
       <mesh castShadow>
-        <sphereGeometry args={[radius, 22, 22]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+        <sphereGeometry args={[radius, 18, 18]} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.55} />
       </mesh>
-      <mesh rotation={[0.8, 0.3, 0.1]}>
-        <sphereGeometry args={[radius + 0.001, 12, 12, 0, Math.PI * 0.7, 0.35, 1]} />
-        <meshStandardMaterial color="#111827" />
+      <mesh rotation={[0.4, 0.2, 0.6]}>
+        <torusGeometry args={[radius * 0.88, 0.008, 6, 20, Math.PI * 1.15]} />
+        <meshStandardMaterial color="#c45b4a" />
       </mesh>
-      <mesh rotation={[-0.6, -1.1, 0.4]}>
-        <sphereGeometry args={[radius + 0.001, 12, 12, 0, Math.PI * 0.55, 0.4, 0.9]} />
-        <meshStandardMaterial color="#111827" />
+      <mesh rotation={[-0.5, 2.1, 0.2]}>
+        <torusGeometry args={[radius * 0.88, 0.008, 6, 20, Math.PI * 1.15]} />
+        <meshStandardMaterial color="#c45b4a" />
       </mesh>
-      <mesh rotation={[0.2, 2.1, 0.7]}>
-        <sphereGeometry args={[radius + 0.001, 12, 12, 0, Math.PI * 0.45, 0.5, 0.7]} />
-        <meshStandardMaterial color="#111827" />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -y + 0.02, 0]}>
+        <circleGeometry args={[radius * 1.1, 12]} />
+        <meshBasicMaterial color="#000" transparent opacity={0.2} />
       </mesh>
+    </group>
+  )
+}
+
+export function BowlingBall({
+  position,
+  radius = 0.22,
+  color = '#1f2937',
+}: {
+  position: [number, number, number]
+  radius?: number
+  color?: string
+}) {
+  const y = position[1]
+  return (
+    <group position={position}>
+      <mesh castShadow>
+        <sphereGeometry args={[radius, 20, 20]} />
+        <meshStandardMaterial color={color} roughness={0.35} metalness={0.15} />
+      </mesh>
+      {[
+        [0.06, 0.12, 0.14],
+        [-0.02, 0.14, 0.14],
+        [0.02, 0.08, 0.16],
+      ].map(([x, yy, z], i) => (
+        <mesh key={i} position={[x, yy, z]}>
+          <sphereGeometry args={[0.025, 8, 8]} />
+          <meshStandardMaterial color="#0b1220" />
+        </mesh>
+      ))}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -y + 0.02, 0]}>
         <circleGeometry args={[radius * 1.05, 14]} />
         <meshBasicMaterial color="#000" transparent opacity={0.22} />

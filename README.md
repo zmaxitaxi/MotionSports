@@ -2,26 +2,26 @@
 
 **Your body. Your controller.**
 
-A Wii Sports–style webcam arcade: pick your Mii, then play bright outdoor sports with motion controls.
+A Wii Sports–style webcam arcade: pick your Mii, then play bright outdoor sports.
 
 ## Games
 
 | Sport | Controls |
 | --- | --- |
 | **Sprint** | Full-body run in place (legs required) · 200 m |
-| **Table Tennis** | 3D paddle aim · wrist / keyboard |
 | **Tennis** | Wii-style court · lean + swing · 2P claim |
-| **Soccer** | Penalties · kick with legs · save with hands · clear YOU roles |
-| **Baseball** | Timing swing · better timing = farther hit · perfect = home run |
+| **Baseball** | You are the batter · timing swing · perfect = home run |
+| **Bowling** | You are the bowler · aim + swing to roll |
+| **Table Tennis** | 3D paddles · wrist aim · paddle hit SFX |
+| **Adventure Run** | Jump, lean, and duck |
+
+No soccer on this plaza branch — sports match the main lineup, plus Baseball and Bowling.
 
 ## Features
 
-- **Character select** — choose your Mii before you play
-- **Role callouts** — Soccer and Baseball make it obvious whether you are batting, pitching, kicking, or keeping
-- **Arcade SFX** — paddle hits, bat cracks, and villager-style action voices
-- Keyboard fallbacks everywhere
-
-Bowling / Archery championship core still lives on the [hosted build](https://motion-sports-ebon.vercel.app/) pending plaza merge.
+- **Character select** on the plaza
+- **Role banners** so you always know who you are (batter, bowler, near paddle, …)
+- **Arcade SFX** — paddle hits, bat cracks, pin crashes, villager-style action voices
 
 ## Play locally
 

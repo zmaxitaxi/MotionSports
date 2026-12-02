@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import type { Group } from 'three'
 
-export type MiiGear = 'none' | 'racket' | 'paddle'
+export type MiiGear = 'none' | 'racket' | 'paddle' | 'bat'
 
 type MiiProps = {
   color: string
@@ -178,6 +178,18 @@ export function Mii({
             <mesh position={[0, 0, -0.2]}>
               <cylinderGeometry args={[0.02, 0.025, 0.14, 8]} />
               <meshStandardMaterial color="#e8c9a0" />
+            </mesh>
+          </group>
+        )}
+        {gear === 'bat' && (
+          <group position={[0.08, 0.05, 0.18]} rotation={[0.15, 0, -0.55]}>
+            <mesh position={[0, 0.42, 0]}>
+              <cylinderGeometry args={[0.045, 0.035, 0.85, 10]} />
+              <meshStandardMaterial color="#c4a06a" roughness={0.55} />
+            </mesh>
+            <mesh position={[0, -0.08, 0]}>
+              <cylinderGeometry args={[0.025, 0.03, 0.18, 8]} />
+              <meshStandardMaterial color="#8b5a2b" />
             </mesh>
           </group>
         )}

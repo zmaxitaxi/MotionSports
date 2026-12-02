@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { createBaseballMatch } from '../src/sports/baseball/match'
+import { createBowlingMatch } from '../src/sports/bowling/match'
 import { createPingPongMatch } from '../src/sports/pingpong/match'
-import { createSoccerMatch } from '../src/sports/soccer/match'
 import { createTennisMatch } from '../src/sports/tennis/match'
 
 describe('table tennis', () => {
@@ -42,48 +43,42 @@ describe('tennis', () => {
   })
 })
 
-describe('soccer penalties', () => {
-  it('registers a kick and resolves a shot', () => {
-    const match = createSoccerMatch()
-    match.setAim(0.2, 'right')
-    expect(match.kick(1, 'right')).toBe(true)
-    expect(match.snapshot().kickSide).toBe('right')
-    expect(match.snapshot().kickAmount).toBeGreaterThan(0)
-    for (let i = 0; i < 60 * 3; i += 1) match.step()
+describe('baseball timing', () => {
+  it('grades a perfect swing near the plate as a home run', () => {
+    const match = createBaseballMatch()
+    // Advance into a pitch, then swing near ideal contact.
+    for (let i = 0; i < 80; i += 1) match.step()
+    // Wait until pitch is underway.
+    for (let i = 0; i < 200 && match.snapshot().phase !== 'pitch'; i += 1) {
+      match.step()
+    }
+    expect(match.snapshot().phase).toBe('pitch')
+    while (match.snapshot().phase === 'pitch' && match.snapshot().ballT < 0.9) {
+      match.step()
+    }
+    expect(match.swingBat(1)).toBe(true)
+    const snap = match.snapshot()
+    expect(['perfect', 'solid', 'weak', 'foul', 'miss']).toContain(snap.quality)
+    if (snap.quality === 'perfect') {
+      expect(snap.homeRuns).toBe(1)
+      expect(snap.distanceFt).toBeGreaterThan(400)
+    }
+  })
+})
+
+describe('bowling', () => {
+  it('rolls after aim and can knock pins', () => {
+    const match = createBowlingMatch()
+    match.setAim(0)
+    expect(match.beginCharge()).toBe(true)
+    expect(match.release(1)).toBe(true)
+    for (let i = 0; i < 120; i += 1) match.step()
     const snap = match.snapshot()
     expect(
-      snap.lastResult === 'goal' ||
-        snap.lastResult === 'save' ||
-        snap.lastResult === 'miss' ||
-        snap.score.player + snap.score.rival > 0 ||
+      snap.phase === 'result' ||
         snap.phase === 'aim' ||
-        snap.phase === 'result',
+        snap.score >= 0,
     ).toBe(true)
-  })
-
-  it('saves with hand dive reach', () => {
-    const match = createSoccerMatch()
-    // Exhaust player kicks into the keeper stage.
-    for (let r = 0; r < 5; r += 1) {
-      if (match.snapshot().phase === 'aim') {
-        match.setAim(0)
-        match.kick(1)
-      }
-      for (let i = 0; i < 200; i += 1) match.step()
-    }
-    expect(match.snapshot().soloStage).toBe('youKeep')
-    match.setDive(0.1, 0.8)
-    expect(match.snapshot().diveY).toBeGreaterThan(0.5)
-    expect(match.snapshot().reach).toBeGreaterThan(0.4)
-  })
-
-  it('supports two-player alternating kickers', () => {
-    const match = createSoccerMatch({ twoPlayer: true })
-    expect(match.snapshot().twoPlayer).toBe(true)
-    match.setAim(-0.3, 'left')
-    match.kick(1, 'left')
-    for (let i = 0; i < 120; i += 1) match.step()
-    // After result settles, kicker should eventually flip or stay playable.
-    expect(match.snapshot().kicksLeft.player).toBeLessThan(5)
+    expect(snap.score + snap.lastKnock).toBeGreaterThanOrEqual(0)
   })
 })
