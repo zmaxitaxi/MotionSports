@@ -1,46 +1,65 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MotionFrame } from '../../motion/types'
 import { playCue, unlockAudio } from '../../shared/audio'
+import type { MiiCharacter } from '../../shared/characters'
+import { loadCharacter } from '../../shared/characters'
+import { YouLoseBanner } from '../../shared/YouLoseBanner'
+import { RoleBanner } from '../../shared/RoleBanner'
 import { useMotionSession } from '../../shared/useMotionSession'
 import { WebcamPreview } from '../../shared/WebcamPreview'
 import '../../shared/wii.css'
-import { createTennisMatch, type TennisSnapshot } from './match'
-import { TennisScene } from './TennisScene'
+import { createBowlingMatch, type BowlingSnapshot } from './match'
+import { BowlingScene } from './BowlingScene'
 
-type Props = { onBack?: () => void }
+type Props = {
+  onBack?: () => void
+  character?: MiiCharacter
+  onFinished?: (score: number) => void
+}
 
-function poseToCourtX(frame: MotionFrame): number | null {
+function leanX(frame: MotionFrame): number | null {
   const ls = frame.joints.leftShoulder
   const rs = frame.joints.rightShoulder
-  if (!ls || !rs || ls.confidence < 0.3 || rs.confidence < 0.3) return null
-  const mid = (ls.position.x + rs.position.x) / 2
-  return (mid - 0.5) * 2
+  if (!ls || !rs || ls.confidence < 0.25 || rs.confidence < 0.25) return null
+  return Math.max(-1, Math.min(1, ((ls.position.x + rs.position.x) / 2 - 0.5) * 3.2))
 }
 
-function poseSwing(frame: MotionFrame): boolean {
-  const right = frame.joints.rightWrist
-  const left = frame.joints.leftWrist
-  const wrist = right?.confidence && right.confidence > 0.35 ? right : left
-  if (!wrist) return false
-  return Math.abs(wrist.velocity.x) > 1.1 || Math.abs(wrist.velocity.y) > 1.1
+function poseSwing(frame: MotionFrame): 'back' | 'forward' | null {
+  const rw = frame.joints.rightWrist
+  const lw = frame.joints.leftWrist
+  const wrist = rw && rw.confidence > 0.25 ? rw : lw
+  if (!wrist || wrist.confidence < 0.25) return null
+  if (wrist.velocity.y > 0.85) return 'back'
+  if (-wrist.velocity.y > 1.05 || Math.abs(wrist.velocity.x) > 1.2) return 'forward'
+  return null
 }
 
-export function TennisApp({ onBack }: Props) {
-  const match = useRef(createTennisMatch())
+export function BowlingApp({ onBack, character, onFinished }: Props) {
+  const athlete = character ?? loadCharacter()
+  const match = useRef(createBowlingMatch())
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
-  const [snap, setSnap] = useState<TennisSnapshot>(match.current.snapshot())
+  const [snap, setSnap] = useState<BowlingSnapshot>(match.current.snapshot())
   const keys = useRef({ left: false, right: false })
-  const lastSwing = useRef(0)
+  const lastMsg = useRef('')
+  const charged = useRef(false)
+  const recorded = useRef(false)
 
   const session = useMotionSession({
     autoStart: true,
     onFrame: (frame) => {
       if (phase !== 'play') return
-      const x = poseToCourtX(frame)
-      if (x !== null) match.current.setPlayerX(x)
-      if (poseSwing(frame) && performance.now() - lastSwing.current > 280) {
-        lastSwing.current = performance.now()
-        if (match.current.swing(1)) playCue('stride')
+      const aim = leanX(frame)
+      if (aim != null) match.current.setAim(aim)
+      const swing = poseSwing(frame)
+      if (swing === 'back') {
+        if (match.current.beginCharge()) {
+          charged.current = true
+          playCue('whoosh')
+        }
+      }
+      if (swing === 'forward' && charged.current) {
+        charged.current = false
+        if (match.current.release()) playCue('bowlRoll')
       }
     },
   })
@@ -51,7 +70,13 @@ export function TennisApp({ onBack }: Props) {
       if (event.key === 'd' || event.key === 'ArrowRight') keys.current.right = true
       if (event.code === 'Space' && phase === 'play') {
         event.preventDefault()
-        if (match.current.swing(1)) playCue('stride')
+        const s = match.current.snapshot()
+        if (s.phase === 'aim') {
+          match.current.beginCharge()
+          playCue('whoosh')
+        } else if (s.phase === 'charge') {
+          if (match.current.release()) playCue('bowlRoll')
+        }
       }
     }
     const up = (event: KeyboardEvent) => {
@@ -71,24 +96,31 @@ export function TennisApp({ onBack }: Props) {
     let frame = 0
     let last = performance.now()
     let alive = true
-    let x = 0
     const tick = (now: number) => {
       if (!alive) return
       const steps = Math.min(30, Math.floor((now - last) / (1000 / 60)))
       for (let i = 0; i < steps; i += 1) {
         if (session.inputMode === 'keyboard') {
-          if (keys.current.left) x = Math.max(-1, x - 0.05)
-          if (keys.current.right) x = Math.min(1, x + 0.05)
-          match.current.setPlayerX(x)
+          if (keys.current.left) match.current.setAim(match.current.snapshot().aimX - 0.05)
+          if (keys.current.right) match.current.setAim(match.current.snapshot().aimX + 0.05)
         }
         match.current.step()
       }
       if (steps > 0) last += steps * (1000 / 60)
       const next = match.current.snapshot()
+      if (next.message !== lastMsg.current) {
+        if (next.message === 'STRIKE!') playCue('strike')
+        else if (next.phase === 'result' && next.lastKnock > 0) playCue('pins')
+        lastMsg.current = next.message
+      }
       setSnap(next)
       if (next.over) {
         setPhase('finish')
-        playCue(next.winner === 'player' ? 'win' : 'finish')
+        if (!recorded.current) {
+          recorded.current = true
+          onFinished?.(next.score)
+        }
+        playCue(next.score >= 25 ? 'win' : 'lose')
         return
       }
       frame = requestAnimationFrame(tick)
@@ -98,59 +130,95 @@ export function TennisApp({ onBack }: Props) {
       alive = false
       cancelAnimationFrame(frame)
     }
-  }, [phase, session.inputMode])
+  }, [phase, session.inputMode, onFinished])
 
   const start = async () => {
     await unlockAudio()
     match.current.reset()
+    recorded.current = false
     setSnap(match.current.snapshot())
     setPhase('play')
     playCue('go')
   }
 
+  const target = 25
+
   return (
     <div className="wii-shell">
       <div className="wii-stage">
         <div className="sprint-canvas" aria-hidden="true">
-          <TennisScene snapshot={snap} />
+          <BowlingScene snapshot={snap} character={athlete} />
         </div>
+        {phase === 'finish' && snap.score < target && (
+          <YouLoseBanner
+            detail={`Needed ${target} pts · got ${snap.score}`}
+            onAgain={() => {
+              match.current.reset()
+              setSnap(match.current.snapshot())
+              setPhase('ready')
+            }}
+            onBack={onBack}
+          />
+        )}
         <div className="wii-hud">
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
-            <h1>Tennis</h1>
-            <p className="wii-tagline">Wii-style court · lean + swing</p>
+            <h1>Bowling</h1>
+            <p className="wii-tagline">Aim · swing · beat {target} pts</p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
                 ← Sports Plaza
               </button>
             )}
           </header>
+
+          {phase === 'play' && (
+            <RoleBanner
+              title="THE BOWLER"
+              detail={
+                snap.phase === 'charge'
+                  ? 'Release to send it!'
+                  : snap.rollInFrame === 2
+                    ? 'Second roll — pick up the spare'
+                    : `Frame ${snap.frame} — aim with lean, swing to roll`
+              }
+              tone="pitch"
+            />
+          )}
+
           {(phase === 'play' || phase === 'finish') && (
             <div className="wii-stats">
               <div className="wii-bubble">
-                <span>You</span>
-                <strong>{snap.score.player}</strong>
+                <span>Score</span>
+                <strong>{snap.score}</strong>
               </div>
               <div className="wii-bubble">
-                <span>Rival</span>
-                <strong>{snap.score.rival}</strong>
+                <span>Frame</span>
+                <strong>
+                  {snap.frame}/{snap.rollInFrame}
+                </strong>
+              </div>
+              <div className="wii-bubble">
+                <span>Power</span>
+                <strong>{Math.round(snap.power * 100)}</strong>
               </div>
             </div>
           )}
+
           <div className="wii-dock">
             <WebcamPreview
               video={session.previewVideo}
               tracking={session.tracking}
               joints={session.overlayJoints}
-              tip="Lean + swing arm"
+              tip="Lean aim · swing arm"
             />
             <div className="wii-panel">
               {phase === 'ready' && (
                 <>
                   <p>
-                    Step onto a grass court. Lean left/right to move your Mii,
-                    then swing your arm (or press Space) to return the yellow
-                    ball — first to 4.
+                    You are the <strong>bowler</strong>. Lean to aim, swing your
+                    arm back to charge, then forward (or hold/release Space) to
+                    roll. Knock down pins across 5 frames.
                   </p>
                   <div className="wii-actions">
                     <button
@@ -176,26 +244,27 @@ export function TennisApp({ onBack }: Props) {
                       Ready!
                     </button>
                   </div>
-                  {session.cameraError && (
-                    <p className="wii-error">{session.cameraError}</p>
-                  )}
                 </>
               )}
               {phase === 'play' && <p>{snap.message}</p>}
-              {phase === 'finish' && (
+              {phase === 'finish' && snap.score >= target && (
                 <>
-                  <p>
-                    {snap.winner === 'player' ? 'Set won!' : 'Rival takes the set.'}{' '}
-                    {snap.score.player}-{snap.score.rival}
-                  </p>
+                  <p>{snap.message}</p>
                   <button
                     type="button"
                     className="wii-btn wii-btn-go"
-                    onClick={() => void start()}
+                    onClick={() => {
+                      setPhase('ready')
+                      match.current.reset()
+                      setSnap(match.current.snapshot())
+                    }}
                   >
                     Play Again
                   </button>
                 </>
+              )}
+              {phase === 'finish' && snap.score < target && (
+                <p className="wii-meta">YOU LOSE banner is up…</p>
               )}
             </div>
           </div>

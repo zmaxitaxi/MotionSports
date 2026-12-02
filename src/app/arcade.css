@@ -1,10 +1,13 @@
 .arcade-shell {
   min-height: 100dvh;
+  width: 100%;
   padding: clamp(1.2rem, 4vw, 2.5rem);
+  padding-bottom: clamp(2.5rem, 8vw, 4rem);
   display: grid;
-  align-content: center;
+  align-content: start;
   justify-items: center;
   gap: 1.4rem;
+  overflow: visible;
 }
 
 .arcade-hero h1 {
@@ -29,16 +32,16 @@
 
 .arcade-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.9rem;
-  max-width: 880px;
-  width: min(880px, 100%);
+  max-width: 960px;
+  width: min(960px, 100%);
 }
 
 .arcade-hero,
 .arcade-note {
-  max-width: 880px;
-  width: min(880px, 100%);
+  max-width: 960px;
+  width: min(960px, 100%);
 }
 
 .arcade-card {
@@ -90,7 +93,303 @@
   font-weight: 700;
 }
 
-@media (max-width: 720px) {
+.arcade-controls {
+  display: grid;
+  gap: 1rem;
+  width: min(960px, 100%);
+  padding: 1rem 1.15rem;
+  border-radius: 1.25rem;
+  background: rgba(255, 253, 247, 0.16);
+  border: 3px solid rgba(255, 255, 255, 0.55);
+}
+
+.arcade-label {
+  margin: 0 0 0.45rem;
+  font-weight: 800;
+  color: rgba(255, 253, 247, 0.95);
+  letter-spacing: 0.02em;
+}
+
+.arcade-hint {
+  margin: 0.45rem 0 0;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: rgba(255, 253, 247, 0.82);
+}
+
+.arcade-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.arcade-special {
+  width: min(960px, 100%);
+}
+
+.arcade-chip {
+  appearance: none;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  padding: 0.45rem 0.95rem;
+  background: var(--wii-panel);
+  color: var(--wii-ink);
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(29, 53, 87, 0.12);
+}
+
+.arcade-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.arcade-chip-hot {
+  background: var(--wii-orange);
+  color: #fff;
+}
+
+.arcade-scores {
+  width: min(960px, 100%);
+  padding: 0.85rem 1.1rem;
+  border-radius: 1rem;
+  background: rgba(29, 53, 87, 0.22);
+}
+
+.arcade-scores ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.arcade-scores li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: #fffdf7;
+  font-weight: 700;
+}
+
+.arcade-tourney-list {
+  width: min(560px, 100%);
+  margin: 0;
+  padding: 1rem 1.2rem 1rem 2rem;
+  background: var(--wii-panel);
+  border-radius: 1.2rem;
+  border: 4px solid #fff;
+  box-shadow: var(--wii-shadow);
+  display: grid;
+  gap: 0.65rem;
+}
+
+.arcade-tourney-list li {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.arcade-tourney-list strong {
+  font-family: Fredoka, sans-serif;
+  font-size: 1.35rem;
+  color: var(--wii-blue);
+}
+
+.arcade-tourney-card {
+  width: min(420px, 100%);
+  padding: 1rem 1.2rem;
+  background: var(--wii-panel);
+  border-radius: 1.2rem;
+  border: 4px solid #fff;
+  box-shadow: var(--wii-shadow);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.arcade-tourney-row {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 750;
+  color: var(--wii-ink);
+}
+
+.arcade-tourney-total {
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 2px solid rgba(29, 53, 87, 0.15);
+  font-size: 1.15rem;
+}
+
+.arcade-tourney-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  text-align: center;
+  padding: 0.55rem 1rem;
+  background: rgba(29, 53, 87, 0.88);
+  color: #fffdf7;
+  font-weight: 800;
+}
+
+.arcade-online-card {
+  width: min(560px, 100%);
+  padding: 1.1rem 1.25rem;
+  background: var(--wii-panel);
+  border-radius: 1.25rem;
+  border: 4px solid #fff;
+  box-shadow: var(--wii-shadow);
+  display: grid;
+  gap: 0.75rem;
+}
+
+.arcade-online-status {
+  margin: 0;
+  font-weight: 750;
+  color: var(--wii-ink);
+}
+
+.arcade-online-code {
+  margin: 0;
+  font-size: 1.35rem;
+  font-family: Fredoka, sans-serif;
+  color: var(--wii-blue);
+}
+
+.arcade-code-input {
+  width: 8.5rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.75rem;
+  border: 3px solid rgba(29, 53, 87, 0.2);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.arcade-versus {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  text-align: center;
+  padding: 0.7rem 1rem;
+  background: rgba(251, 146, 60, 0.95);
+  color: #1d3557;
+  font-weight: 850;
+}
+
+.party-roster {
+  position: fixed;
+  top: 0.85rem;
+  right: 0.85rem;
+  z-index: 40;
+  width: min(220px, calc(100vw - 1.5rem));
+  padding: 0.7rem 0.75rem 0.8rem;
+  border-radius: 1rem;
+  border: 3px solid #fff;
+  background: rgba(255, 253, 247, 0.94);
+  box-shadow: 0 10px 0 rgba(29, 53, 87, 0.12);
+  pointer-events: none;
+}
+
+.party-roster-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+  font-weight: 800;
+  font-size: 0.78rem;
+  color: rgba(29, 53, 87, 0.7);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.party-roster-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.party-roster-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.party-face {
+  position: relative;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 999px;
+  border: 2px solid rgba(29, 53, 87, 0.12);
+  overflow: hidden;
+}
+
+.party-hair {
+  position: absolute;
+  inset: -0.1rem 0.2rem auto;
+  height: 0.75rem;
+  border-radius: 999px 999px 0.35rem 0.35rem;
+}
+
+.party-eye {
+  position: absolute;
+  top: 1rem;
+  left: 0.55rem;
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: #1d2430;
+}
+
+.party-eye-r {
+  left: auto;
+  right: 0.55rem;
+}
+
+.party-jersey {
+  position: absolute;
+  left: 0.35rem;
+  right: 0.35rem;
+  bottom: 0.15rem;
+  height: 0.55rem;
+  border-radius: 0.35rem;
+}
+
+.party-meta {
+  display: grid;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.party-meta strong {
+  font-size: 0.92rem;
+  color: var(--wii-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.party-meta em {
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 750;
+  color: rgba(29, 53, 87, 0.65);
+}
+
+.party-you .party-meta strong {
+  color: var(--wii-blue);
+}
+
+@media (max-width: 900px) {
+  .arcade-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
   .arcade-grid {
     grid-template-columns: 1fr;
   }
@@ -98,6 +397,9 @@
 
 .arcade-card-core {
   --card-accent: #277b75;
-  grid-column: 1 / -1;
   text-decoration: none;
+}
+
+.arcade-card-core .arcade-card-title {
+  color: var(--card-accent);
 }
