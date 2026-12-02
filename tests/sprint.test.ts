@@ -234,3 +234,16 @@ describe('createSprintRace', () => {
     expect(snap.runners.filter((runner) => runner.human)).toHaveLength(2)
   })
 })
+
+it.each(['solo', 'versus'] as const)('finishes every Hard %s CPU inside 11 seconds', mode => {
+  const race = createSprintRace({ mode, difficulty: 'Hard' })
+  race.start()
+  for (let tick = 0; tick < 11 * 60; tick++) race.step()
+  const rivals = race.snapshot().runners.filter(runner => !runner.human)
+  expect(rivals).toHaveLength(mode === 'solo' ? 2 : 1)
+  for (const rival of rivals) {
+    expect(rival.distance).toBe(200)
+    expect(rival.finishTimeMs).toBeGreaterThan(0)
+    expect(rival.finishTimeMs).toBeLessThanOrEqual(11000)
+  }
+})

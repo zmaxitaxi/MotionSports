@@ -17,6 +17,12 @@ describe('opponent difficulty', () => {
     expect(races[0][1].distance).toBeLessThan(races[1][1].distance)
     expect(races[1][1].distance).toBeLessThan(races[2][1].distance)
   })
+  it('has both Hard Sprint rivals cross 200 m within 11 seconds', () => {
+    const race = createSprintRace('Hard')
+    for (let tick = 0; tick < 11 * 60; tick++) race.step(1 / 60)
+    expect(race.snapshot().runners.slice(1).map(runner => runner.distance)).toEqual([200, 200])
+  })
+
   it('places faster and wider rival serves at higher levels', () => {
     const serves = DIFFICULTIES.map(level => {
       const match = createPingPongMatch(level)
