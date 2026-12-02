@@ -71,18 +71,18 @@ export function Mii({
     if (tear.current) {
       tear.current.visible = cry
       if (cry) {
-        const cycle = (state.clock.elapsedTime % 1.7) / 1.7
-        const drop = cycle < 0.18 ? cycle * 0.12 : 0.02 + (cycle - 0.18) * 0.5
-        tear.current.position.set(0.12, 1.12 - drop, 0.36)
-        const s = cycle < 0.12 ? 0.35 + cycle * 4 : 1
-        tear.current.scale.setScalar(s)
+        // Keep the drop on the cheek — never fall onto the jersey.
+        const cycle = (state.clock.elapsedTime % 1.4) / 1.4
+        const drop = cycle * 0.14
+        tear.current.position.set(0.13, 1.14 - drop, 0.34)
+        tear.current.scale.setScalar(0.55 + cycle * 0.55)
       }
     }
     if (mouth.current) {
-      // Flip the smile arc into a frown (scale.y), don’t spin Z — that still read as a grin.
-      mouth.current.scale.set(cry ? 0.95 : 1, cry ? -1 : 1, 1)
-      mouth.current.rotation.set(cry ? 0.05 : 0.25, 0, 0)
-      mouth.current.position.set(0, cry ? 1.0 : 1.05, 0.32)
+      mouth.current.visible = !cry
+      mouth.current.scale.set(1, 1, 1)
+      mouth.current.rotation.set(0.25, 0, 0)
+      mouth.current.position.set(0, 1.05, 0.32)
     }
 
     if (handR.current) {
@@ -179,19 +179,28 @@ export function Mii({
         <sphereGeometry args={[0.045, 10, 10]} />
         <meshStandardMaterial color="#1d2430" />
       </mesh>
-      {cry && (
+      {cry ? (
         <>
-          {/* Sad brows: outer ends down (/ \) */}
-          <mesh position={[-0.14, 1.265, 0.31]} rotation={[0, 0, -0.5]}>
-            <boxGeometry args={[0.13, 0.024, 0.02]} />
+          {/* Sad brows: outer ends clearly down */}
+          <mesh position={[-0.15, 1.27, 0.31]} rotation={[0.1, 0, 0.55]}>
+            <boxGeometry args={[0.14, 0.028, 0.02]} />
             <meshStandardMaterial color="#1d2430" />
           </mesh>
-          <mesh position={[0.14, 1.265, 0.31]} rotation={[0, 0, 0.5]}>
-            <boxGeometry args={[0.13, 0.024, 0.02]} />
+          <mesh position={[0.15, 1.27, 0.31]} rotation={[0.1, 0, -0.55]}>
+            <boxGeometry args={[0.14, 0.028, 0.02]} />
             <meshStandardMaterial color="#1d2430" />
+          </mesh>
+          {/* Open wail mouth — dedicated cry geometry, not a flipped smile */}
+          <mesh position={[0, 1.01, 0.33]} scale={[1.15, 0.85, 0.55]}>
+            <sphereGeometry args={[0.07, 14, 14]} />
+            <meshStandardMaterial color="#5a1820" roughness={0.55} />
+          </mesh>
+          <mesh position={[0, 1.035, 0.345]} rotation={[1.2, 0, 0]}>
+            <torusGeometry args={[0.075, 0.016, 8, 16, Math.PI]} />
+            <meshStandardMaterial color="#c45b4a" />
           </mesh>
         </>
-      )}
+      ) : null}
       <group ref={mouth} position={[0, 1.05, 0.32]} rotation={[0.25, 0, 0]}>
         <mesh>
           <torusGeometry args={[0.07, 0.015, 8, 12, Math.PI]} />
@@ -200,7 +209,7 @@ export function Mii({
       </group>
       <group ref={tear} visible={false}>
         <mesh>
-          <sphereGeometry args={[0.032, 10, 10]} />
+          <sphereGeometry args={[0.028, 10, 10]} />
           <meshStandardMaterial
             color="#7dd3fc"
             transparent
