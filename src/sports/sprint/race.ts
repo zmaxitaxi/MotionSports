@@ -28,8 +28,13 @@ export function createSprintRace() {
   function acceptStride(stride: Stride) {
     if (player.finishTime !== null) return;
     if (lastStrideTMs !== null) {
-      gaps.push(stride.tMs - lastStrideTMs);
-      if (gaps.length > 4) gaps.shift(); // keep the last four gaps
+        const gap = stride.tMs - lastStrideTMs;
+        if (gap >= 120 && gap <= 650) {
+            gaps.push(gap);
+            if (gaps.length > 4) gaps.shift();
+        } else {
+            gaps = []; // new sequence, so cadence falls back to 1.6
+        }
     }
     lastStrideTMs = stride.tMs;
     lastStrideAt = elapsed * 1000;
