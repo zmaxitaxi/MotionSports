@@ -8,7 +8,7 @@ Launch with **Bowling, Archery, and a local championship for two or three player
 
 - **First play.** Enter a name, pick one of three original avatars and a dominant hand, enable the camera, and complete a short calibration. The arcade opens with Bowling, Archery, and Championship. Aim for a first playable attempt within **15–30 seconds**, excluding the initial model download. Preselect a name and avatar to speed up the demo.
 - **Play and replay.** Each sport has a short animated tutorial, a countdown, scores, and a personal best. Championship adds player handoffs, event standings, and an animated medal podium. Results offer **Play Again** or **Rematch** with the same roster.
-- **Art and sound.** Give Bowling a neon bowling alley and Archery a bright outdoor range. Use one original low-poly avatar rig with three colorways for profile selection, tutorials, and podium celebrations. Build both scenes from procedural geometry with fixed gameplay cameras. Give pin collisions, arrow impacts, strikes, and bullseyes distinctive sounds and effects.
+- **Art and sound.** Give Bowling a coastal arcade alley and Archery a bright outdoor range. Use one original low-poly avatar rig with three colorways for profile selection, tutorials, and podium celebrations. Build both scenes from procedural geometry. Follow the ball or arrow in flight and hold on impact. Keep the view stable in reduced-motion mode. Give pin collisions, arrow impacts, strikes, and bullseyes distinctive sounds and effects.
 - **Controls and accessibility.** Keep the lane and target clear, with the score, power, and tracking status at the edges. Include a small mirrored webcam preview, visible focus, mute, and reduced-motion support. Offer keyboard play from setup and recovery. Arrow keys aim, and holding and releasing Space charges and launches through the same game logic as the webcam.
 - **Gameplay layouts.** Default to a 3D playfield with a small corner preview. Offer **Split screen** for equal space between the game and mirrored webcam, side by side on desktop and stacked on narrow screens. Offer **Hide camera** for a full 3D view. The round and calibration continue when the layout changes. Calibration uses a larger video view with a joint overlay to help players find their framing.
 
@@ -19,7 +19,7 @@ Launch with **Bowling, Archery, and a local championship for two or three player
 | Area | Decision |
 | --- | --- |
 | App and graphics | Keep **React 19, TypeScript, Vite, Three.js, and React Three Fiber 9**. Use one canvas and a DOM HUD. Plain Three.js is viable, but R3F lets the scene and the React setup, handoff, and results screens share one app with less lifecycle code. [React Three Fiber setup](https://r3f.docs.pmnd.rs/getting-started/introduction) |
-| Vision | Use **MediaPipe Pose Landmarker Lite** for one player at a time. Track shoulders, elbows, and wrists. Both sports can ship with this model. Try a single-hand recognizer for Archery’s open-palm release once the two-sport flow is playable. [MediaPipe Pose Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web) |
+| Vision | Use **MediaPipe Pose Landmarker Lite** for one player at a time. Track shoulders, elbows, wrists, and optional hips. Use **MediaPipe Gesture Recognizer** in a crop around Archery’s drawing hand to measure finger joints for pinch release. [Pose Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web), [Gesture Recognizer](https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer?tab=Web) |
 | Physics | Use **Rapier 3D** with primitive colliders for Bowling and an analytic projectile for Archery. Pin-to-pin collisions justify a solver. Arrow flight needs one trajectory and one target-plane intersection. [Rapier JavaScript setup](https://rapier.rs/docs/user_guides/templates/getting_started_js/) |
 | State and presentation | Use a React reducer for screens, the roster, turns, and results. Keep motion and transforms in refs. Plain CSS covers the game UI, Web Audio covers cues, and LocalStorage holds completed device-local records. Zustand and Tailwind add setup for a small surface. |
 | Delivery | Build a static Vercel deployment. Serve the pinned model and the WASM files matching the locked MediaPipe package with the app. Prepare the same build on `localhost` for the venue. Camera frames and inference stay in browser memory. [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite), [Camera permissions](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) |
@@ -40,15 +40,16 @@ tests/                Synthetic motion, game rules, championship
 
 ```ts
 type Side = 'left' | 'right'
-type Joint = `${Side}${'Shoulder' | 'Elbow' | 'Wrist'}`
+type Joint = `${Side}${'Shoulder' | 'Elbow' | 'Wrist' | 'Hip'}`
 type Vec2 = { x: number; y: number }
-type Point = { position: Vec2; confidence: number }
+type Point = { position: Vec2; confidence: number; depth?: number }
 type Joints<T> = Partial<Record<Joint, T>>
 
 type PoseSample = { tMs: number; joints: Joints<Point> }
 type Calibration = {
   dominantHand: Side
   shoulderWidth: number
+  torsoLean?: number
   aimNeutral: Vec2
   drawRange: readonly [ready: number, comfortable: number]
   swing: { readyX: number; readyY: number; range: number; referenceSpeed: number }
@@ -56,7 +57,9 @@ type Calibration = {
 type MotionFrame = {
   tMs: number
   tracking: 'acquiring' | 'ready' | 'lost'
-  joints: Joints<Point & { velocity: Vec2 }>
+  joints: Joints<Point & { velocity: Vec2; depthSpeed?: number }>
+  rescaling?: true
+  torsoTilt?: number
 }
 type Launch =
   | { sport: 'bowling'; laneX: number; headingRad: number; power: number }
@@ -75,23 +78,24 @@ Consume each launch and result once for its active turn and attempt. Use the sam
 
 ### Personalized motion and recovery
 
-1. **Measure the player.** Frame shoulders and wrists from the chest up, seated or standing. Collect about half a second of stable samples for the shoulder midpoint, width, and ready pose. Guide one comfortable two-handed draw and one compact underhand sweep. Measure the player’s draw range, swing range, and representative sweep speed. Prompt a retry if the samples are too noisy to establish a range.
-2. **Normalize and smooth.** Aspect-correct coordinates, mirror once, center each frame on the shoulders, and scale by the calibrated shoulder width. Apply time-based smoothing starting around a 60 ms time constant, then derive velocities from sample timestamps. Express arming and release thresholds as fractions of each player’s measured ranges and speed.
-3. **Gate uncertain input.** Start with a 0.6 confidence floor for the joints a gesture needs. Block firing while a required joint is missing. Clear arming after 150 ms without a valid sample, then require about 250 ms of valid tracking to rearm. Prompt recalibration if the player moves substantially closer or farther away. Tracking loss preserves the turn and lets a committed launch finish.
-4. **Run the loops independently.** Request video only on a click, with ideal 640×480 at 30 fps and audio disabled. Process new frames at up to about 20 Hz since MediaPipe’s web inference call is synchronous. Keep rendering on its own loop with no per-landmark React updates. Clear gesture state on pause, handoff, or input switch. Stop camera tracks when the player leaves the session or switches to keyboard. [MediaPipe web inference](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web)
+1. **Measure the player.** Frame both shoulders and wrists, seated or standing. Hold a single comfortable neutral pose for about half a second. Estimate usable draw and swing ranges from shoulder width and forearm reach. Carry the player’s dominant hand and neutral aim into both sports.
+2. **Normalize and smooth.** Aspect-correct coordinates, mirror once, center frames on the shoulders, and scale by shoulder width. Use hips when available to compensate for torso lean. Smooth with a 60 ms time constant and estimate wrist velocities and depth change from sample timestamps.
+3. **Gate uncertain input.** Use a 0.6 confidence floor for the required body joints and tell the player to move back when shoulders or wrists leave view. A pose older than 220 ms cannot launch. Require about 250 ms of valid tracking to reacquire and automatically adjust to a sustained change in camera distance. Preserve the turn and let a committed launch finish. Draw body joints on the visible camera preview throughout play.
+4. **Run the loops independently.** Request video only on a click, with ideal 640×480 at 30 fps and audio disabled. Process new pose frames up to about 20 Hz. In Archery, sample fingers around the drawing wrist after setup. Keep rendering on its own loop with no per-landmark React updates. Clear gesture state on pause, handoff, or input switch. Stop camera tracks when the player leaves the session or switches to keyboard. [MediaPipe web inference](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web)
 
 ## Sports and championship
 
 ### Bowling
 
-- **Gesture.** Start with the throwing wrist near the calibrated lower-rib height. Require a small dip, then an upward sweep across the ready height within roughly 700 ms. Require meaningful travel and speed relative to the player’s calibration. Use peak upward speed for power, lateral wrist position for launch offset, and sideways-to-upward motion for a bounded heading. Show the intended line while aiming and lock it on release. Require the wrist to reset before the next roll.
+- **Aim and outline.** Give the player 10 seconds to aim each delivery, including the second ball in a frame. Use lateral wrist position to move the preview line. At zero lock the line and show a large hand outline, a wrist dot, and the instruction above the symbol. Require a steady match in the outline’s marked area.
+- **Swing.** Move the throwing hand back far enough to load the swing. Then swing forward and up past the starting pose to release. Use wrist travel and elbow or forearm motion when available to reject small flicks. Measure peak forward and upward wrist speed relative to the calibration, use it for ball speed, and show the measured swing on the HUD through the result.
 - **Physics.** Step a lane, ball, and ten dynamic pins at 60 Hz. Use a sphere for the ball, simple upright pin colliders, and continuous collision detection on the ball. Resolve gutters before the rack. Count tipped or displaced pins when motion settles, with a four-second cap. Keep standing pins for the next delivery. Generate impact audio from collisions and celebrate actual strikes and spares. [Rapier rigid bodies](https://rapier.rs/docs/user_guides/javascript/rigid_bodies/)
 - **Scoring.** Play three frames and apply conventional strike and spare bonuses. Frames one and two end on a strike or after two deliveries. Frame three uses final-frame fill balls. Show pending bonuses on the scorecard and test a perfect score of **90**. [USBC scoring rules](https://bowl.com/keeping-score)
 
 ### Archery
 
-- **Aim and draw.** Use the non-dominant wrist for aim and lateral hand separation for power. Arm after roughly 150 ms above 55% of the calibrated draw, with steady aim. Show the sight, draw strength, and a clear armed cue. Use the aim and power from immediately before release so the release motion does not drag the shot.
-- **Release.** Build the previously selected **small downward wrist follow-through** first. While armed, require a drop of roughly one quarter of the player’s comfortable sweep range within 250 ms, with the aim wrist steady. Then timebox a **15-minute open-hand prototype**. Run MediaPipe Gesture Recognizer only around the drawing wrist while the player is drawing, and require a confident fist-to-open-palm transition with valid pose tracking. Promote open-hand release only if it meets the same accuracy, latency, and false-fire checks. Keep the wrist option available and teach the selected gesture. Tracking two visible wrists is a reasonable starting point. Reading individual fingers across a webcam view adds an occlusion and latency risk that needs a live test. [MediaPipe Gesture Recognizer](https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer?tab=Web)
+- **Aim and draw.** Match the dominant wrist to the outline. Keep the non-dominant wrist on the target while pinching your thumb and index finger on the drawing hand. Draw back and aim steadily for about one tenth of a second above half of the calibrated draw. Show the draw strength, sight, and grip status.
+- **Release.** Track 21 hand landmarks around the drawing wrist. After a lock, separating the thumb and index finger across two samples fires with the aim and power from just before release. Other fingers can stay curled. A recognized fist-to-open release also works. When finger tracking cannot lock, a deliberate downward wrist follow-through can release the shot. Reset grip evidence after every launch and on tracking loss. [MediaPipe Gesture Recognizer](https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer?tab=Web)
 - **Flight and score.** Use draw power for forward speed, aim for lateral and vertical velocity, and constant gravity. Calculate the reticle and target-plane impact from the same trajectory. Score ten concentric rings from 10 to 1, with 0 for a miss. Give each player three arrows and celebrate bullseyes. Add wind after the base sight and controls are proven.
 
 ### Championship
@@ -117,9 +121,9 @@ Once the scaffold is available on `main`, each teammate branches or creates a wo
 | **0:00–0:20** | Scaffold, lock dependencies, stage model files, establish types, and check Vercel access. |
 | **0:20–0:55** | Get a real camera sample through calibration and make a live swing launch a virtual ball. Test ten swings and a tracking interruption. |
 | **0:55–1:45** | Complete Bowling collisions, rack resets, three-frame scoring, sound, and keyboard play. Verify a known strike and spare early with fixed launch inputs. |
-| **1:45–2:30** | Complete Archery’s two-handed wrist controls, three-shot round, impact reticle, scoring, and keyboard play. |
+| **1:45–2:30** | Complete Archery’s two-hand aim and draw, release fallback, three-shot round, impact reticle, scoring, and keyboard play. |
 | **2:30–3:15** | Integrate profiles, both sports, two- and three-player championship turns, records, and the podium. Deploy the first full flow. |
-| **3:15–4:15** | Playtest onboarding, tune motion, and polish game feedback. Attempt open-hand release after both core sports pass a live smoke test. Review each teammate's standalone sport and merge it if the release buffer still fits. |
+| **3:15–4:15** | Playtest onboarding, tune motion and finger release, and polish game feedback. Review each teammate's standalone sport and merge it if the release buffer still fits. |
 | **4:15–5:00** | Freeze features. Run the release checks, rehearse on the actual laptop, verify HTTPS and offline localhost, and capture the backup clip. If introductions shorten the session, move the freeze earlier and protect at least 30 minutes for integration, playtesting, and rehearsal. |
 
 ### Sprint teammate plan
@@ -189,7 +193,7 @@ Record a short backup clip of the virtual game view, HUD, audio, and podium with
 
 ### Gesture recognition and camera recovery
 
-Use Vitest with timestamped synthetic frames at 15 and 20 Hz. Cover both dominant hands, different reach and swing ranges, jitter, repeated motion, occlusion, stale frames, and reacquisition. Test that a different person entering the camera view during handoff cannot launch until the next player confirms readiness.
+Use Vitest with timestamped synthetic frames at 15 and 20 Hz. Cover both dominant hands, different reach and swing ranges, jitter, repeated motion, occlusion, stale frames, and reacquisition. Verify a full backswing with no release, slow and fast forward swings, a new aim between the first and second delivery, and a thumb-and-index release with the other fingers curled. Test that a different person entering the camera view during handoff cannot launch until the next player confirms readiness.
 
 On the judging laptop, have three people try ten rolls and ten arrows each, including seated play and a left-handed profile. Require **at least nine single launches out of ten per person per sport** and **zero launches during a 30-second idle and occlusion check**. Verify permission denied, unavailable camera, and retry. Finish a match through keyboard fallback.
 

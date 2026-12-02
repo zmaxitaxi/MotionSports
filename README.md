@@ -2,46 +2,43 @@
 
 **Your body. Your controller.**
 
-Wii Sports–style webcam games in the browser.
+Motion Sports is a webcam-powered browser arcade. Two or three people can share a camera and compete across Bowling and Archery in the local championship.
 
-## Games
+## Camera controls
 
-| Sport | Controls |
-| --- | --- |
-| **Sprint** | Arm pumps (or A/D) · 200 m · Solo / Same-Mac 2P / Online |
-| **Table Tennis** | 3D table + paddle · wrist aims (or WASD) · first to 7 |
-| **Tennis** | Wii-style 3D court · lean + swing (or A/D + Space) · first to 4 |
-| **Adventure Run** | Full-body jump / lean / duck (or Space / A-D / S) |
+- **Bowling.** Aim during the 10-second countdown before each roll. Match your hand to the outline and hold. Swing back until the backswing loads, then swing forward and up. The measured forward swing speed drives ball speed.
+- **Archery.** Match your drawing wrist to the outline. Aim with one hand while pinching your thumb and index finger on the other hand and drawing back. When the grip locks, separate your thumb and index finger to shoot.
+- **Camera view.** Choose Corner, Split screen, or Hide camera during a game. Visible previews draw the tracked body joints and the drawing hand when Archery recognizes it.
 
-## Play on your Mac
+## Run locally
+
+Use Node 24 LTS and desktop Chrome. From a checkout with the app source:
 
 ```sh
-git clone https://github.com/zmaxitaxi/MotionSports.git
-cd MotionSports
-git switch cursor/motion-sports-arcade-fdc2
 npm ci
 npm run dev
 ```
 
-Open [http://127.0.0.1:5179](http://127.0.0.1:5179) in Chrome. Pick a sport from **Sports Plaza**.
-
-If no webcam is available, choose **Keyboard**.
+Open [localhost:5173](http://localhost:5173). Use **Play with keyboard** to develop without a camera. Gameplay uses the arrow keys to aim and Space to charge and release. For webcam play, open the app on localhost or HTTPS and allow camera access.
 
 ```sh
 npm test
 npm run build
+npm run preview
 ```
 
-## Sprint multiplayer
+The MediaPipe models and WASM are served with the app. The browser processes camera frames locally and saves only completed personal records on the device. The full build plan covers the sport rules, visual direction, release checks, and two-minute demo. [Motion Sports plan](./PLAN.md)
 
-Inside **Sprint**, pick a play style:
+## Team workflow
 
-1. **Solo** — you vs two CPU runners (webcam or **A** / **D**).
-2. **Same Mac 2P** — P1 uses webcam or **A** / **D**; P2 uses **J** / **L** on the same keyboard.
-3. **Online** — host gets a 6-character room code; the friend joins on another computer. Each browser keeps local pose / keyboard input and only syncs strides + race state over PeerJS (WebRTC).
+- **Teammate 1** owns [Sprint](./PLAN.md#sprint-teammate-plan) under `src/sports/sprint/` on `codex/sprint`.
+- **Teammate 2** owns [Boxing](./PLAN.md#boxing-teammate-plan) under `src/sports/boxing/` on `codex/boxing`.
+- **Core integration** owns Bowling, Archery, the championship, the shared motion contract, and arcade routing. Both teammates can develop against `src/motion/types.ts` and the synthetic poses in `tests/`. Keep shared dependency and routing edits for the integration pass.
+- Start from the latest `main`, keep each new sport playable in isolation, and attach a short keyboard or webcam playtest to its PR. Run the tests and build after updating from `main`.
 
-Mute lives on the Sprint screen. Best solo finish time is stored in `localStorage`.
-
-## Branch for collaborators
-
-Use **`cursor/motion-sports-arcade-fdc2`** as the shared working branch for this arcade build.
+```sh
+git switch main
+git pull --ff-only
+git switch -c codex/sprint # Sprint teammate
+# The other teammate uses git switch -c codex/boxing
+```
