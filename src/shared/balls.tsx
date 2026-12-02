@@ -2,7 +2,7 @@
 
 export function BaseballBall({
   position,
-  radius = 0.085,
+  radius = 0.2,
 }: {
   position: [number, number, number]
   radius?: number
@@ -10,21 +10,31 @@ export function BaseballBall({
   const y = position[1]
   return (
     <group position={position}>
+      {/* Soft glow halo so the pitch stays readable. */}
+      <mesh>
+        <sphereGeometry args={[radius * 1.55, 16, 16]} />
+        <meshBasicMaterial color="#ffe566" transparent opacity={0.22} />
+      </mesh>
       <mesh castShadow>
-        <sphereGeometry args={[radius, 18, 18]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.55} />
+        <sphereGeometry args={[radius, 20, 20]} />
+        <meshStandardMaterial
+          color="#fffdf5"
+          emissive="#ffe8a3"
+          emissiveIntensity={0.45}
+          roughness={0.35}
+        />
       </mesh>
       <mesh rotation={[0.4, 0.2, 0.6]}>
-        <torusGeometry args={[radius * 0.88, 0.008, 6, 20, Math.PI * 1.15]} />
+        <torusGeometry args={[radius * 0.88, 0.014, 6, 22, Math.PI * 1.15]} />
         <meshStandardMaterial color="#c45b4a" />
       </mesh>
       <mesh rotation={[-0.5, 2.1, 0.2]}>
-        <torusGeometry args={[radius * 0.88, 0.008, 6, 20, Math.PI * 1.15]} />
+        <torusGeometry args={[radius * 0.88, 0.014, 6, 22, Math.PI * 1.15]} />
         <meshStandardMaterial color="#c45b4a" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -y + 0.02, 0]}>
-        <circleGeometry args={[radius * 1.1, 12]} />
-        <meshBasicMaterial color="#000" transparent opacity={0.2} />
+        <circleGeometry args={[radius * 1.25, 14]} />
+        <meshBasicMaterial color="#000" transparent opacity={0.28} />
       </mesh>
     </group>
   )

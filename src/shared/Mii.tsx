@@ -59,13 +59,28 @@ export function Mii({
 
     if (handR.current) {
       if (gear === 'none') {
-        // Goalie / soccer: hands reach toward dive side.
+        // Goalie / free hands: reach toward dive side.
         handR.current.position.set(
           0.42 + Math.max(0, dive) * 0.35,
           0.55 + reach * 0.55,
           0.2 + reach * 0.25,
         )
         handR.current.rotation.set(-0.3 - reach * 0.8, 0, -0.2 - dive * 0.4)
+      } else if (gear === 'bat') {
+        // Big horizontal slash so a swing is unmistakable.
+        const s = Math.max(0, Math.min(1, swing))
+        handR.current.position.set(
+          0.55 - s * 1.15,
+          0.62 + s * 0.35,
+          0.25 + s * 0.85,
+        )
+        handR.current.rotation.set(
+          -0.2 - s * 0.9,
+          0.4 - s * 2.4,
+          -0.35 - s * 1.8,
+        )
+        group.current.rotation.y = rotationY - s * 1.15
+        group.current.rotation.z = -diveLean - s * 0.35
       } else {
         handR.current.position.set(0.48, 0.55 + swing * 0.35, 0.2 + swing * 0.35)
         handR.current.rotation.x = -0.4 - swing * 1.4
@@ -80,6 +95,10 @@ export function Mii({
           0.15 + reach * 0.25,
         )
         handL.current.rotation.set(-0.3 - reach * 0.8, 0, 0.2 - dive * 0.4)
+      } else if (gear === 'bat') {
+        const s = Math.max(0, Math.min(1, swing))
+        handL.current.position.set(-0.35 - s * 0.15, 0.5 + s * 0.1, 0.1)
+        handL.current.rotation.x = -0.15 + Math.sin(movePhase) * 0.1
       } else {
         handL.current.position.set(-0.48, 0.55, 0.15)
         handL.current.rotation.x = -0.2 + Math.sin(movePhase) * 0.15
@@ -182,14 +201,18 @@ export function Mii({
           </group>
         )}
         {gear === 'bat' && (
-          <group position={[0.08, 0.05, 0.18]} rotation={[0.15, 0, -0.55]}>
-            <mesh position={[0, 0.42, 0]}>
-              <cylinderGeometry args={[0.045, 0.035, 0.85, 10]} />
-              <meshStandardMaterial color="#c4a06a" roughness={0.55} />
+          <group position={[0.1, 0.08, 0.22]} rotation={[0.25, 0.2, -0.85]}>
+            <mesh position={[0, 0.55, 0]} castShadow>
+              <cylinderGeometry args={[0.06, 0.04, 1.15, 12]} />
+              <meshStandardMaterial color="#d4a574" roughness={0.45} />
             </mesh>
-            <mesh position={[0, -0.08, 0]}>
-              <cylinderGeometry args={[0.025, 0.03, 0.18, 8]} />
-              <meshStandardMaterial color="#8b5a2b" />
+            <mesh position={[0, -0.1, 0]}>
+              <cylinderGeometry args={[0.03, 0.035, 0.22, 8]} />
+              <meshStandardMaterial color="#6b3f22" />
+            </mesh>
+            <mesh position={[0, 1.05, 0]}>
+              <sphereGeometry args={[0.055, 10, 10]} />
+              <meshStandardMaterial color="#c4925a" />
             </mesh>
           </group>
         )}

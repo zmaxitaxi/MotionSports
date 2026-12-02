@@ -126,15 +126,15 @@ export function createBaseballMatch() {
 
     // Queue during the short wait so early Space / arm pumps still count.
     if (phase === 'wait') {
-      queuedSwing = Math.max(0.7, Math.min(1.2, power))
-      swing = queuedSwing
+      queuedSwing = Math.max(0.85, Math.min(1.2, power))
+      swing = 1
       message = 'Swing loaded — pitch incoming!'
       return true
     }
 
     if (phase !== 'pitch' || swung) return false
     swung = true
-    swing = Math.max(0.7, Math.min(1, power))
+    swing = 1
     const offset = forcedOffset ?? ballT - sweetSpot
     resolveSwing(offset)
     return true
@@ -142,7 +142,8 @@ export function createBaseballMatch() {
 
   function step() {
     if (over) return
-    swing = Math.max(0, swing - DT * 1.8)
+    // Hold the big slash long enough to read, then ease out.
+    swing = Math.max(0, swing - DT * 0.85)
 
     if (phase === 'wait') {
       waitTimer -= DT
