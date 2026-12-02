@@ -9,7 +9,9 @@ import { TennisApp } from '../sports/tennis/TennisApp'
 import { CharacterSelect } from '../shared/CharacterSelect'
 import {
   loadCharacter,
+  loadPlayerName,
   saveCharacter,
+  savePlayerName,
   type MiiCharacter,
 } from '../shared/characters'
 import {
@@ -96,6 +98,9 @@ export function ArcadeApp() {
   const [sport, setSport] = useState<SportId | null>(null)
   const [view, setView] = useState<PlazaView>('plaza')
   const [character, setCharacter] = useState<MiiCharacter>(() => loadCharacter())
+  const [playerName, setPlayerName] = useState(() =>
+    loadPlayerName(loadCharacter().name),
+  )
   const [difficulty, setDifficulty] = useState<DifficultyId>(() => loadDifficulty())
   const [mode, setMode] = useState<SportPlayMode>(() => loadPlayMode())
 
@@ -103,6 +108,11 @@ export function ArcadeApp() {
     setCharacter(next)
     saveCharacter(next)
     playCue('click')
+  }
+
+  const pickName = (name: string) => {
+    setPlayerName(name)
+    savePlayerName(name)
   }
 
   const pickDifficulty = (id: DifficultyId) => {
@@ -137,6 +147,7 @@ export function ArcadeApp() {
       <OnlineLobby
         onBack={back}
         character={character}
+        playerName={playerName}
         difficulty={difficulty}
         mode={mode}
       />
@@ -189,7 +200,12 @@ export function ArcadeApp() {
         </p>
       </div>
 
-      <CharacterSelect selected={character} onSelect={pickCharacter} />
+      <CharacterSelect
+        selected={character}
+        onSelect={pickCharacter}
+        playerName={playerName}
+        onPlayerName={pickName}
+      />
 
       <section className="arcade-controls">
         <div>
@@ -295,8 +311,8 @@ export function ArcadeApp() {
       )}
 
       <p className="arcade-note">
-        Playing as {character.name} on {difficulty}. Each sport spells out your
-        role on screen.
+        Playing as {playerName || character.name} on {difficulty}. Online rooms
+        are 2 players (friend code). Each sport spells out your role on screen.
       </p>
     </div>
   )

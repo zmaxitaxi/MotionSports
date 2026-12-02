@@ -277,6 +277,112 @@
   font-weight: 850;
 }
 
+.party-roster {
+  position: fixed;
+  top: 0.85rem;
+  right: 0.85rem;
+  z-index: 40;
+  width: min(220px, calc(100vw - 1.5rem));
+  padding: 0.7rem 0.75rem 0.8rem;
+  border-radius: 1rem;
+  border: 3px solid #fff;
+  background: rgba(255, 253, 247, 0.94);
+  box-shadow: 0 10px 0 rgba(29, 53, 87, 0.12);
+  pointer-events: none;
+}
+
+.party-roster-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+  font-weight: 800;
+  font-size: 0.78rem;
+  color: rgba(29, 53, 87, 0.7);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.party-roster-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.party-roster-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.party-face {
+  position: relative;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 999px;
+  border: 2px solid rgba(29, 53, 87, 0.12);
+  overflow: hidden;
+}
+
+.party-hair {
+  position: absolute;
+  inset: -0.1rem 0.2rem auto;
+  height: 0.75rem;
+  border-radius: 999px 999px 0.35rem 0.35rem;
+}
+
+.party-eye {
+  position: absolute;
+  top: 1rem;
+  left: 0.55rem;
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: #1d2430;
+}
+
+.party-eye-r {
+  left: auto;
+  right: 0.55rem;
+}
+
+.party-jersey {
+  position: absolute;
+  left: 0.35rem;
+  right: 0.35rem;
+  bottom: 0.15rem;
+  height: 0.55rem;
+  border-radius: 0.35rem;
+}
+
+.party-meta {
+  display: grid;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.party-meta strong {
+  font-size: 0.92rem;
+  color: var(--wii-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.party-meta em {
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 750;
+  color: rgba(29, 53, 87, 0.65);
+}
+
+.party-you .party-meta strong {
+  color: var(--wii-blue);
+}
+
 @media (max-width: 900px) {
   .arcade-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

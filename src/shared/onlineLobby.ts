@@ -1,11 +1,21 @@
 import { Peer, type DataConnection } from 'peerjs'
+import type { MiiCharacter } from './characters'
 
 const PEER_PREFIX = 'msplaza-'
+/** PeerJS rooms here are 1 host + 1 guest (score races). */
+export const ONLINE_PARTY_LIMIT = 2
 
 export type LobbyRole = 'host' | 'guest'
 
+export type RemotePlayer = {
+  name: string
+  character: MiiCharacter
+  ready: boolean
+}
+
 export type LobbyMessage =
-  | { type: 'hello'; role: LobbyRole; name: string }
+  | { type: 'hello'; role: LobbyRole; player: RemotePlayer }
+  | { type: 'roster'; players: RemotePlayer[] }
   | { type: 'ready'; ready: boolean }
   | { type: 'start'; sport: string; difficulty: string; mode: string }
   | { type: 'score'; sport: string; score: number; done?: boolean }
@@ -40,7 +50,11 @@ type Options = {
   onDisconnected: () => void
 }
 
-/** PeerJS friend-code lobby for plaza sports / score races. */
+/**
+ * PeerJS friend-code lobby.
+ * Limit: 2 players (host + one guest). Pose stays local; scores / roster sync over the wire.
+ * Needs a shared app URL friends can both open (published site, or localhost for same-machine tests).
+ */
 export async function createPlazaLobby(options: Options): Promise<PlazaLobby> {
   const code =
     options.role === 'host'
@@ -60,6 +74,11 @@ export async function createPlazaLobby(options: Options): Promise<PlazaLobby> {
   }
 
   const wire = (connection: DataConnection) => {
+    // Only keep one guest connection — party limit is 2.
+    if (conn && conn !== connection && conn.open) {
+      connection.close()
+      return
+    }
     conn = connection
     connection.on('open', () => {
       options.onStatus('Linked')
@@ -69,6 +88,7 @@ export async function createPlazaLobby(options: Options): Promise<PlazaLobby> {
       options.onMessage(data as LobbyMessage)
     })
     connection.on('close', () => {
+      if (conn === connection) conn = null
       options.onStatus('Friend left')
       options.onDisconnected()
     })
@@ -95,6 +115,17 @@ export async function createPlazaLobby(options: Options): Promise<PlazaLobby> {
 
   if (options.role === 'host') {
     peer.on('connection', (connection) => {
+      if (conn?.open) {
+        // Room full — politely refuse extra joins.
+        connection.on('open', () => {
+          connection.send({
+            type: 'chat',
+            text: 'Room full (2 player limit)',
+          } satisfies LobbyMessage)
+          connection.close()
+        })
+        return
+      }
       wire(connection)
       options.onStatus('Friend joined!')
     })

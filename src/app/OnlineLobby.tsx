@@ -1,18 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   createPlazaLobby,
+  ONLINE_PARTY_LIMIT,
   type LobbyMessage,
   type PlazaLobby,
+  type RemotePlayer,
 } from '../shared/onlineLobby'
 import type { DifficultyId, SportPlayMode } from '../shared/difficulty'
 import { playCue } from '../shared/audio'
-import type { MiiCharacter } from '../shared/characters'
+import type { LobbyPlayer, MiiCharacter } from '../shared/characters'
+import { PartyRoster } from '../shared/PartyRoster'
 import { BaseballApp } from '../sports/baseball/BaseballApp'
 import { BasketballApp } from '../sports/basketball/BasketballApp'
 
 type Props = {
   onBack: () => void
   character: MiiCharacter
+  playerName: string
   difficulty: DifficultyId
   mode: SportPlayMode
 }
@@ -20,34 +24,80 @@ type Props = {
 type SportPick = 'baseball' | 'basketball'
 
 /**
- * Friend-code lobby: host shares a 6-char code, guest joins,
+ * Friend-code lobby: host shares a 6-char code, one guest joins (2 max),
  * then both race the same score-attack sport and compare totals.
  */
-export function OnlineLobby({ onBack, character, difficulty }: Props) {
+export function OnlineLobby({
+  onBack,
+  character,
+  playerName,
+  difficulty,
+}: Props) {
   const lobby = useRef<PlazaLobby | null>(null)
+  const mePlayer = useMemo<RemotePlayer>(
+    () => ({
+      name: playerName.trim() || character.name,
+      character,
+      ready: false,
+    }),
+    [playerName, character],
+  )
+  const meRef = useRef(mePlayer)
+  meRef.current = mePlayer
+
   const [status, setStatus] = useState('Pick host or join')
   const [code, setCode] = useState('')
   const [joinCode, setJoinCode] = useState('')
   const [linked, setLinked] = useState(false)
   const [readyMe, setReadyMe] = useState(false)
-  const [readyThem, setReadyThem] = useState(false)
-  const [friendName, setFriendName] = useState('Friend')
+  const [friend, setFriend] = useState<RemotePlayer | null>(null)
   const [sport, setSport] = useState<SportPick>('baseball')
   const [playing, setPlaying] = useState(false)
   const [myScore, setMyScore] = useState<number | null>(null)
   const [theirScore, setTheirScore] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const roster: LobbyPlayer[] = useMemo(() => {
+    const you: LobbyPlayer = {
+      id: 'you',
+      name: mePlayer.name,
+      character: mePlayer.character,
+      ready: readyMe,
+      you: true,
+    }
+    if (!friend) return code ? [you] : []
+    return [
+      you,
+      {
+        id: 'friend',
+        name: friend.name,
+        character: friend.character,
+        ready: friend.ready,
+      },
+    ]
+  }, [mePlayer, readyMe, friend, code])
+
   useEffect(() => {
     return () => lobby.current?.destroy()
   }, [])
 
+  const pushHello = () => {
+    lobby.current?.send({
+      type: 'hello',
+      role: lobby.current.role,
+      player: { ...meRef.current, ready: readyMe },
+    })
+  }
+
   const handleMessage = (message: LobbyMessage) => {
     if (message.type === 'hello') {
-      setFriendName(message.name || 'Friend')
-      setStatus(`${message.name || 'Friend'} joined`)
+      setFriend({ ...message.player })
+      setLinked(true)
+      setStatus(`${message.player.name} is here`)
     }
-    if (message.type === 'ready') setReadyThem(message.ready)
+    if (message.type === 'ready') {
+      setFriend((prev) => (prev ? { ...prev, ready: message.ready } : prev))
+    }
     if (message.type === 'start') {
       setSport(message.sport as SportPick)
       setPlaying(true)
@@ -59,10 +109,16 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
       setTheirScore(message.score)
       if (message.done) playCue('beep')
     }
+    if (message.type === 'chat') {
+      setError(message.text)
+      setStatus(message.text)
+    }
   }
 
   const host = async () => {
     setError(null)
+    setFriend(null)
+    setReadyMe(false)
     try {
       lobby.current?.destroy()
       const session = await createPlazaLobby({
@@ -72,16 +128,22 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
         onConnected: () => {
           setLinked(true)
           playCue('click')
+          // Send profile once the guest link is open.
+          session.send({
+            type: 'hello',
+            role: 'host',
+            player: { ...meRef.current, ready: false },
+          })
         },
         onDisconnected: () => {
           setLinked(false)
-          setReadyThem(false)
+          setFriend(null)
+          setReadyMe(false)
         },
       })
       lobby.current = session
       setCode(session.code)
-      setStatus(`Room ${session.code} — share this code`)
-      session.send({ type: 'hello', role: 'host', name: character.name })
+      setStatus(`Room ${session.code} — share this code (2 players max)`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Host failed')
     }
@@ -89,6 +151,8 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
 
   const join = async () => {
     setError(null)
+    setFriend(null)
+    setReadyMe(false)
     try {
       lobby.current?.destroy()
       const session = await createPlazaLobby({
@@ -99,11 +163,16 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
         onConnected: () => {
           setLinked(true)
           playCue('click')
-          session.send({ type: 'hello', role: 'guest', name: character.name })
+          session.send({
+            type: 'hello',
+            role: 'guest',
+            player: { ...meRef.current, ready: false },
+          })
         },
         onDisconnected: () => {
           setLinked(false)
-          setReadyThem(false)
+          setFriend(null)
+          setReadyMe(false)
         },
       })
       lobby.current = session
@@ -117,12 +186,14 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
     const next = !readyMe
     setReadyMe(next)
     lobby.current?.send({ type: 'ready', ready: next })
+    // Keep friend roster fresh with our latest ready + name/Mii.
+    pushHello()
     playCue('click')
   }
 
   const startMatch = () => {
     if (!lobby.current || lobby.current.role !== 'host') return
-    if (!readyMe || !readyThem) return
+    if (!readyMe || !friend?.ready) return
     lobby.current.send({
       type: 'start',
       sport,
@@ -141,11 +212,13 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
     playCue('finish')
   }
 
+  const friendName = friend?.name ?? 'Friend'
+
   if (playing) {
     const versus =
       myScore != null && theirScore != null ? (
         <div className="arcade-versus">
-          You {myScore} · {friendName} {theirScore} ·{' '}
+          {mePlayer.name} {myScore} · {friendName} {theirScore} ·{' '}
           {myScore === theirScore
             ? 'Tie!'
             : myScore > theirScore
@@ -158,7 +231,7 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
               onClick={() => {
                 setPlaying(false)
                 setReadyMe(false)
-                setReadyThem(false)
+                setFriend((prev) => (prev ? { ...prev, ready: false } : prev))
               }}
             >
               Back to lobby
@@ -169,11 +242,12 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
         <div className="arcade-versus">Waiting for {friendName}…</div>
       ) : null
 
-    if (sport === 'basketball') {
-      return (
-        <>
-          {versus}
-          {myScore == null && (
+    return (
+      <>
+        <PartyRoster players={roster} code={code} limit={ONLINE_PARTY_LIMIT} />
+        {versus}
+        {myScore == null &&
+          (sport === 'basketball' ? (
             <BasketballApp
               character={character}
               difficulty={difficulty}
@@ -181,38 +255,37 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
               onBack={onBack}
               onFinished={finished}
             />
-          )}
-        </>
-      )
-    }
-    return (
-      <>
-        {versus}
-        {myScore == null && (
-          <BaseballApp
-            character={character}
-            difficulty={difficulty}
-            mode="challenge"
-            onBack={onBack}
-            onFinished={finished}
-          />
-        )}
+          ) : (
+            <BaseballApp
+              character={character}
+              difficulty={difficulty}
+              mode="challenge"
+              onBack={onBack}
+              onFinished={finished}
+            />
+          ))}
       </>
     )
   }
 
   return (
     <div className="arcade-shell">
+      <PartyRoster players={roster} code={code} limit={ONLINE_PARTY_LIMIT} />
       <div className="arcade-hero">
         <p className="wii-kicker">Online</p>
         <h1>Friend Code</h1>
         <p className="arcade-tag">
-          Host a room, share the code, race a score attack together.
+          2-player PeerJS rooms — host a code, friend joins, race a score
+          attack. Set your name on the plaza first.
         </p>
       </div>
 
       <div className="arcade-online-card">
         <p className="arcade-online-status">{status}</p>
+        <p className="arcade-hint">
+          Playing as <strong>{mePlayer.name}</strong> · party limit{' '}
+          {ONLINE_PARTY_LIMIT}
+        </p>
         {code && (
           <p className="arcade-online-code">
             Code <strong>{code}</strong>
@@ -220,7 +293,11 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
         )}
         {!linked && (
           <div className="arcade-mode-row">
-            <button type="button" className="arcade-chip arcade-chip-hot" onClick={() => void host()}>
+            <button
+              type="button"
+              className="arcade-chip arcade-chip-hot"
+              onClick={() => void host()}
+            >
               Host room
             </button>
             <input
@@ -230,7 +307,11 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
               placeholder="ROOM CODE"
               maxLength={6}
             />
-            <button type="button" className="arcade-chip" onClick={() => void join()}>
+            <button
+              type="button"
+              className="arcade-chip"
+              onClick={() => void join()}
+            >
               Join
             </button>
           </div>
@@ -258,14 +339,15 @@ export function OnlineLobby({ onBack, character, difficulty }: Props) {
                 {readyMe ? 'Ready ✓' : 'Ready up'}
               </button>
               <span className="arcade-online-status">
-                You {readyMe ? 'ready' : '…'} · {friendName}{' '}
-                {readyThem ? 'ready' : '…'}
+                {friend
+                  ? `${friend.name} ${friend.ready ? 'ready' : 'not ready'}`
+                  : 'Waiting for friend…'}
               </span>
               {lobby.current?.role === 'host' && (
                 <button
                   type="button"
                   className="arcade-chip arcade-chip-hot"
-                  disabled={!readyMe || !readyThem}
+                  disabled={!readyMe || !friend?.ready}
                   onClick={startMatch}
                 >
                   Start race

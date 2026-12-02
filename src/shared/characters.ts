@@ -59,6 +59,7 @@ export const CHARACTERS: MiiCharacter[] = [
 ]
 
 const KEY = 'ms-mii'
+const NAME_KEY = 'ms-player-name'
 
 export function loadCharacter(): MiiCharacter {
   try {
@@ -77,4 +78,31 @@ export function saveCharacter(character: MiiCharacter) {
   } catch {
     /* ignore */
   }
+}
+
+/** Custom display name for online lobbies / roster. */
+export function loadPlayerName(fallback = 'Player'): string {
+  try {
+    const raw = localStorage.getItem(NAME_KEY)?.trim()
+    if (raw) return raw.slice(0, 16)
+  } catch {
+    /* ignore */
+  }
+  return fallback
+}
+
+export function savePlayerName(name: string) {
+  try {
+    localStorage.setItem(NAME_KEY, name.trim().slice(0, 16))
+  } catch {
+    /* ignore */
+  }
+}
+
+export type LobbyPlayer = {
+  id: string
+  name: string
+  character: MiiCharacter
+  ready: boolean
+  you?: boolean
 }

@@ -4,16 +4,32 @@ import { CHARACTERS } from './characters'
 type Props = {
   selected: MiiCharacter
   onSelect: (character: MiiCharacter) => void
+  playerName: string
+  onPlayerName: (name: string) => void
 }
 
 /** Wii-style Mii picker strip for the Sports Plaza. */
-export function CharacterSelect({ selected, onSelect }: Props) {
+export function CharacterSelect({
+  selected,
+  onSelect,
+  playerName,
+  onPlayerName,
+}: Props) {
   return (
     <section className="mii-picker" aria-label="Choose your Mii">
       <div className="mii-picker-head">
         <p className="wii-kicker">Your athlete</p>
         <h2>Pick your Mii</h2>
       </div>
+      <label className="mii-name-field">
+        <span>Your name</span>
+        <input
+          value={playerName}
+          maxLength={16}
+          placeholder="Type a name"
+          onChange={(event) => onPlayerName(event.target.value)}
+        />
+      </label>
       <div className="mii-picker-row">
         {CHARACTERS.map((character) => {
           const on = character.id === selected.id
@@ -46,7 +62,8 @@ export function CharacterSelect({ selected, onSelect }: Props) {
         })}
       </div>
       <p className="mii-picker-note">
-        Playing as <strong>{selected.name}</strong> — they show up in every sport.
+        Playing as <strong>{playerName || selected.name}</strong> — name + Mii
+        show in online rooms.
       </p>
     </section>
   )
