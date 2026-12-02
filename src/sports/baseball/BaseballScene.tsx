@@ -72,7 +72,8 @@ function Players({
   useFrame((_, dt) => {
     phase.current += dt
   })
-  // Right-handed batter: left box, open to the pitcher, bat on the right.
+  // Right-handed batter: third-base (left) box, chest open to first,
+  // bat cocked over the right shoulder from the catcher cam.
   const slash = Math.max(snap.swing, snap.swingProgress)
   return (
     <>
@@ -81,8 +82,8 @@ function Players({
         accent={character.accent}
         skin={character.skin}
         gear="bat"
-        position={[-0.62, 0, -0.15]}
-        rotationY={0.55}
+        position={[-0.78, 0, -0.05]}
+        rotationY={1.05}
         swing={Math.min(1, slash * 1.2)}
         movePhase={phase.current}
         scale={1.1}
@@ -107,14 +108,15 @@ function SwingWhoosh({ amount }: { amount: number }) {
     if (!mesh.current) return
     const a = Math.max(0, Math.min(1, amount))
     mesh.current.visible = a > 0.1
-    mesh.current.position.set(-0.15 + a * 0.4, 1.05, 0.55)
-    mesh.current.scale.set(0.7 + a * 2.1, 0.25 + a * 0.55, 0.7 + a * 2.1)
-    mesh.current.rotation.y = 0.6 - a * 2.6
+    // Arc follows a righty cut: from the right shoulder across the plate.
+    mesh.current.position.set(0.35 - a * 0.85, 1.15 - a * 0.1, 0.35 + a * 0.45)
+    mesh.current.scale.set(0.75 + a * 2.0, 0.28 + a * 0.5, 0.75 + a * 2.0)
+    mesh.current.rotation.y = -0.2 - a * 2.2
     const mat = mesh.current.material as { opacity: number }
     mat.opacity = a * 0.5
   })
   return (
-    <mesh ref={mesh} rotation={[0.15, 0, -0.3]}>
+    <mesh ref={mesh} rotation={[0.2, 0.4, -0.55]}>
       <torusGeometry args={[0.95, 0.09, 8, 24, Math.PI * 1.25]} />
       <meshBasicMaterial color="#ffe566" transparent opacity={0.45} />
     </mesh>

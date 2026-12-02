@@ -67,21 +67,23 @@ export function Mii({
         )
         handR.current.rotation.set(-0.3 - reach * 0.8, 0, -0.2 - dive * 0.4)
       } else if (gear === 'bat') {
-        // Right-handed slash: bat starts over the right shoulder, rips across.
+        // Right-handed batter: bat cocked over the RIGHT shoulder, then
+        // rips across the body (right → left) toward the pitcher.
         const s = Math.max(0, Math.min(1, swing))
         handR.current.position.set(
-          0.72 - s * 1.55,
-          0.85 - s * 0.05,
-          -0.05 + s * 1.15,
+          0.62 - s * 1.35,
+          1.05 - s * 0.28,
+          -0.22 + s * 1.05,
         )
         handR.current.rotation.set(
-          -0.55 - s * 0.5,
-          0.85 - s * 2.8,
-          -0.2 - s * 2.1,
+          -0.35 - s * 0.55,
+          0.55 - s * 2.4,
+          0.35 - s * 2.6,
         )
-        group.current.rotation.y = rotationY - s * 1.35
-        group.current.rotation.z = -diveLean - s * 0.45
-        group.current.position.x = position[0] + dive * 0.15 - s * 0.12
+        // Open to first base, then rotate through toward the pitcher.
+        group.current.rotation.y = rotationY - s * 1.15
+        group.current.rotation.z = -diveLean - s * 0.35
+        group.current.position.x = position[0] + dive * 0.15 - s * 0.18
       } else {
         handR.current.position.set(0.48, 0.55 + swing * 0.35, 0.2 + swing * 0.35)
         handR.current.rotation.x = -0.4 - swing * 1.4
@@ -98,9 +100,13 @@ export function Mii({
         handL.current.rotation.set(-0.3 - reach * 0.8, 0, 0.2 - dive * 0.4)
       } else if (gear === 'bat') {
         const s = Math.max(0, Math.min(1, swing))
-        // Lead (left) hand guides the barrel through the zone.
-        handL.current.position.set(-0.2 - s * 0.55, 0.62 + s * 0.2, 0.2 + s * 0.55)
-        handL.current.rotation.set(-0.2 - s * 0.6, 0.2 - s * 0.8, 0.25)
+        // Lead (left) hand stacked on the righty grip, then pulls through.
+        handL.current.position.set(
+          0.28 - s * 1.15,
+          0.92 - s * 0.12,
+          -0.08 + s * 0.95,
+        )
+        handL.current.rotation.set(-0.25 - s * 0.5, 0.35 - s * 1.6, 0.45 - s * 1.8)
       } else {
         handL.current.position.set(-0.48, 0.55, 0.15)
         handL.current.rotation.x = -0.2 + Math.sin(movePhase) * 0.15
@@ -203,16 +209,17 @@ export function Mii({
           </group>
         )}
         {gear === 'bat' && (
-          <group position={[0.1, 0.08, 0.22]} rotation={[0.25, 0.2, -0.85]}>
-            <mesh position={[0, 0.55, 0]} castShadow>
-              <cylinderGeometry args={[0.06, 0.04, 1.15, 12]} />
+          // Barrel up over the right shoulder for a clear righty silhouette.
+          <group position={[0.06, 0.12, 0.05]} rotation={[0.15, 0.35, -1.15]}>
+            <mesh position={[0, 0.58, 0]} castShadow>
+              <cylinderGeometry args={[0.06, 0.04, 1.2, 12]} />
               <meshStandardMaterial color="#d4a574" roughness={0.45} />
             </mesh>
             <mesh position={[0, -0.1, 0]}>
               <cylinderGeometry args={[0.03, 0.035, 0.22, 8]} />
               <meshStandardMaterial color="#6b3f22" />
             </mesh>
-            <mesh position={[0, 1.05, 0]}>
+            <mesh position={[0, 1.1, 0]}>
               <sphereGeometry args={[0.055, 10, 10]} />
               <meshStandardMaterial color="#c4925a" />
             </mesh>
