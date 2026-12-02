@@ -124,7 +124,7 @@ describe('createSprintRace', () => {
     race.acceptStride({ side, tMs })
 
     let gapIndex = 0
-    const maxSteps = 60 * 40
+    const maxSteps = 60 * 55
     for (let step = 0; step < maxSteps; step += 1) {
       race.step()
       const snap = race.snapshot()
@@ -145,7 +145,7 @@ describe('createSprintRace', () => {
   }
 
   it('replays a deterministic stride sequence with identical results', () => {
-    const gaps = Array.from({ length: 80 }, () => 280)
+    const gaps = Array.from({ length: 140 }, () => 260)
     const first = driveRace(gaps)
     const second = driveRace(gaps)
 
@@ -165,7 +165,7 @@ describe('createSprintRace', () => {
 
     let side: 'left' | 'right' = 'left'
     let nextKeyAt = 0
-    for (let step = 0; step < 60 * 35; step += 1) {
+    for (let step = 0; step < 60 * 50; step += 1) {
       const snap = race.snapshot()
       if (snap.playerFinished) break
       if (snap.elapsedMs >= nextKeyAt) {

@@ -2,12 +2,13 @@ import { FINISH_M } from './constants'
 import type { Stride } from './motion'
 
 const DT = 1 / 60
-const MAX_SPEED = 10.9
-const SPEED_PER_CADENCE = 2.65
-const ACCEL = 4.6
-const DECEL = 5.4
-const DEFAULT_CADENCE = 1.6
-const COAST_MS = 700
+// Snappy arcade feel: pumping should spike speed immediately.
+const MAX_SPEED = 14.5
+const SPEED_PER_CADENCE = 4.35
+const ACCEL = 9.5
+const DECEL = 6.2
+const DEFAULT_CADENCE = 2.35
+const COAST_MS = 850
 const PLACE_TIE_MS = 10
 
 export type RunnerId = 'player' | 'rivalA' | 'rivalB'
@@ -116,7 +117,7 @@ function rankPlaces(
 }
 
 /**
- * 100 m race against two computer runners. One `step()` advances 1/60 s.
+ * Sprint race against two computer runners. One `step()` advances 1/60 s.
  * Call `start()` when the UI countdown hits Go.
  */
 export function createSprintRace() {
@@ -130,8 +131,9 @@ export function createSprintRace() {
 
   const runners: Runner[] = [
     makeRunner('player', 0, 0),
-    makeRunner('rivalA', 7.8, 180),
-    makeRunner('rivalB', 8.55, 280),
+    // Rivals are quick, but a strong pump cadence can still take 1st.
+    makeRunner('rivalA', 8.2, 160),
+    makeRunner('rivalB', 9.0, 240),
   ]
 
   function player(): Runner {
@@ -213,6 +215,9 @@ export function createSprintRace() {
     lastStrideStamp = stride.tMs
     lastStrideAtRaceMs = elapsedMs
     refreshPlayerTarget()
+    // Instant punch so each pump feels fast, not just the target ramp.
+    const me = player()
+    me.speed = Math.min(MAX_SPEED, Math.max(me.speed, me.targetSpeed * 0.72) + 1.35)
   }
 
   function step() {

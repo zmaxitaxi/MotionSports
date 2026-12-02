@@ -158,7 +158,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
       setSnapshot(next)
       if (next.playerFinished) {
         setPhase('finish')
-        setHint('100 m complete! Play again when you are ready.')
+        setHint(`${FINISH_M} m complete! Play again when you are ready.`)
         return
       }
       frame = requestAnimationFrame(tick)
@@ -294,7 +294,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
           <header className="wii-brand">
             <p className="wii-kicker">Motion Sports</p>
             <h1>Sprint</h1>
-            <p className="wii-tagline">100 m · Your body. Your controller.</p>
+            <p className="wii-tagline">{FINISH_M} m · Pump hard, go fast.</p>
             {onBack && (
               <button type="button" className="wii-back" onClick={onBack}>
                 ← Sports Plaza
@@ -358,9 +358,9 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
               {phase === 'ready' && (
                 <>
                   <p>
-                    Dash a full <strong>100 m</strong>. Stand in the guide oval,
-                    then pump your arms left-right like a Wii Sports run. Green
-                    wrist dots mean the camera sees you.
+                    Dash a full <strong>{FINISH_M} m</strong>. Pump hard — speed jumps with
+                    your cadence. Stand in the guide oval; green wrist dots mean
+                    the camera sees you.
                   </p>
                   <div className="wii-actions">
                     <button
@@ -408,7 +408,7 @@ export function SprintApp({ onBack }: SprintAppProps = {}) {
               {phase === 'finish' && (
                 <>
                   <p>
-                    100 m in{' '}
+                    {FINISH_M} m in{' '}
                     <strong>
                       {formatTime(player.finishTimeMs ?? snapshot.elapsedMs)}s
                     </strong>{' '}

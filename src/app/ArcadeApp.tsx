@@ -17,7 +17,7 @@ const SPORTS: Array<{
   {
     id: 'sprint',
     title: 'Sprint',
-    blurb: '100 m dash — pump your arms',
+    blurb: '200 m dash — pump hard, go fast',
     accent: '#4ea1ff',
   },
   {

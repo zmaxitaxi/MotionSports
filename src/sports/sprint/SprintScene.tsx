@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Athlete } from './Athlete'
-import { FINISH_M, TRACK_LENGTH, TRACK_SCALE } from './constants'
+import { FINISH_M, MARKER_M, TRACK_LENGTH, TRACK_SCALE } from './constants'
 import type { SprintSnapshot } from './race'
 
 type SprintSceneProps = {
@@ -66,8 +66,8 @@ function FinishArch() {
 function DistancePosts() {
   return (
     <group>
-      {Array.from({ length: 10 }, (_, i) => {
-        const meters = (i + 1) * 10
+      {Array.from({ length: FINISH_M / MARKER_M }, (_, i) => {
+        const meters = (i + 1) * MARKER_M
         const z = -meters * TRACK_SCALE
         const isFinish = meters === FINISH_M
         return (
@@ -125,11 +125,11 @@ function Track() {
         <planeGeometry args={[6.6, 0.22]} />
         <meshStandardMaterial color="#ffd84d" />
       </mesh>
-      {Array.from({ length: 9 }, (_, i) => (
+      {Array.from({ length: FINISH_M / MARKER_M - 1 }, (_, i) => (
         <mesh
           key={i}
           rotation={[-Math.PI / 2, 0, 0]}
-          position={[0, 0.015, -((i + 1) * 10 * TRACK_SCALE)]}
+          position={[0, 0.015, -((i + 1) * MARKER_M * TRACK_SCALE)]}
         >
           <planeGeometry args={[6.3, 0.05]} />
           <meshStandardMaterial color="#ffffff" transparent opacity={0.55} />

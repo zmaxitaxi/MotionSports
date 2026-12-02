@@ -8,7 +8,7 @@ Wii Sports–style webcam games in the browser.
 
 | Sport | Controls |
 | --- | --- |
-| **Sprint** | Arm pumps (or A/D) · 100 m race |
+| **Sprint** | Arm pumps (or A/D) · 200 m race |
 | **Ping Pong** | Wrist up/down (or W/S) · first to 7 |
 | **Tennis** | Lean + wrist flick (or A/D + Space) · first to 4 |
 | **Adventure Run** | Lean to change lanes, arms up / Space to jump |
