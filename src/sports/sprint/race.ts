@@ -1,108 +1,263 @@
-// src/sports/sprint/race.ts
-export type Side = 'left' | 'right';
-export interface Stride { side: Side; tMs: number }
+import type { Stride } from './motion'
 
-const FINISH_M = 100;
-const DT = 1 / 60;            // one step = 1/60 second
-const MAX_SPEED = 10.9;       // m/s
-const CADENCE_GAIN = 2.65;    // speed = 2.65 * strides per second
-const FIRST_CADENCE = 1.6;    // used after the very first stride
-const ACCEL = 4.6;            // m/s^2
-const DECEL = 5.4;            // m/s^2
-const STALL_MS = 700;         // no stride for this long -> slow to a stop
+const DT = 1 / 60
+const FINISH_M = 100
+const MAX_SPEED = 10.9
+const SPEED_PER_CADENCE = 2.65
+const ACCEL = 4.6
+const DECEL = 5.4
+const DEFAULT_CADENCE = 1.6
+const COAST_MS = 700
+const PLACE_TIE_MS = 10
 
-interface Runner { distance: number; speed: number; finishTime: number | null }
+export type RunnerId = 'player' | 'rivalA' | 'rivalB'
 
+export type RunnerSnapshot = {
+  id: RunnerId
+  distance: number
+  speed: number
+  finishTimeMs: number | null
+}
+
+export type SprintSnapshot = {
+  running: boolean
+  elapsedMs: number
+  place: number | null
+  playerFinished: boolean
+  allFinished: boolean
+  runners: RunnerSnapshot[]
+}
+
+type Runner = {
+  id: RunnerId
+  distance: number
+  speed: number
+  targetSpeed: number
+  finishTimeMs: number | null
+  reactionDelayMs: number
+  cruiseSpeed: number
+}
+
+function makeRunner(
+  id: RunnerId,
+  cruiseSpeed: number,
+  reactionDelayMs: number,
+): Runner {
+  return {
+    id,
+    distance: 0,
+    speed: 0,
+    targetSpeed: 0,
+    finishTimeMs: null,
+    reactionDelayMs,
+    cruiseSpeed,
+  }
+}
+
+function mean(values: number[]): number {
+  return values.reduce((sum, value) => sum + value, 0) / values.length
+}
+
+function rankPlaces(
+  runners: Runner[],
+  elapsedMs: number,
+): Map<RunnerId, number> {
+  const scored = runners.map((runner) => {
+    const finished = runner.finishTimeMs !== null
+    return {
+      id: runner.id,
+      finished,
+      // Lower is better once finished; while running, farther is better.
+      key: finished
+        ? runner.finishTimeMs!
+        : FINISH_M - Math.min(runner.distance, FINISH_M) + 1e6,
+      finishTimeMs: runner.finishTimeMs,
+      distance: runner.distance,
+    }
+  })
+
+  scored.sort((a, b) => {
+    if (a.finished !== b.finished) return a.finished ? -1 : 1
+    if (a.finished && b.finished) {
+      return (a.finishTimeMs ?? elapsedMs) - (b.finishTimeMs ?? elapsedMs)
+    }
+    return b.distance - a.distance
+  })
+
+  const places = new Map<RunnerId, number>()
+  let index = 0
+  while (index < scored.length) {
+    const current = scored[index]!
+    let end = index + 1
+    while (end < scored.length) {
+      const next = scored[end]!
+      if (current.finished && next.finished) {
+        if (
+          Math.abs((current.finishTimeMs ?? 0) - (next.finishTimeMs ?? 0)) >
+          PLACE_TIE_MS
+        ) {
+          break
+        }
+      } else if (
+        current.finished !== next.finished ||
+        Math.abs(current.distance - next.distance) > 1e-6
+      ) {
+        break
+      }
+      end += 1
+    }
+    const place = index + 1
+    for (let i = index; i < end; i += 1) {
+      places.set(scored[i]!.id, place)
+    }
+    index = end
+  }
+  return places
+}
+
+/**
+ * 100 m race against two computer runners. One `step()` advances 1/60 s.
+ * Call `start()` when the UI countdown hits Go.
+ */
 export function createSprintRace() {
-  let elapsed = 0; // seconds since Go
-  let player: Runner = { distance: 0, speed: 0, finishTime: null };
-  const rivalSpecs = [
-    { target: 7.8, reaction: 0.18 },
-    { target: 8.55, reaction: 0.28 },
-  ];
-  let rivals: Runner[] = rivalSpecs.map(() => ({ distance: 0, speed: 0, finishTime: null }));
-  let lastStrideTMs: number | null = null;  // stride's own timestamp
-  let lastStrideAt: number | null = null;   // race clock (ms) when it arrived
-  let gaps: number[] = [];
+  let running = false
+  let elapsedMs = 0
+  let lastStrideMs: number | null = null
+  const strideGapsMs: number[] = []
+  let cadence = 0
+
+  const runners: Runner[] = [
+    makeRunner('player', 0, 0),
+    makeRunner('rivalA', 7.8, 180),
+    makeRunner('rivalB', 8.55, 280),
+  ]
+
+  function player(): Runner {
+    return runners[0]!
+  }
+
+  function refreshPlayerTarget() {
+    const me = player()
+    if (me.finishTimeMs !== null) {
+      me.targetSpeed = 0
+      return
+    }
+    if (lastStrideMs === null) {
+      me.targetSpeed = 0
+      return
+    }
+    if (elapsedMs - lastStrideMs > COAST_MS) {
+      me.targetSpeed = 0
+      return
+    }
+    const effectiveCadence =
+      strideGapsMs.length === 0 ? DEFAULT_CADENCE : cadence
+    me.targetSpeed = Math.min(MAX_SPEED, SPEED_PER_CADENCE * effectiveCadence)
+  }
+
+  function refreshRivalTargets() {
+    for (const runner of runners) {
+      if (runner.id === 'player') continue
+      if (runner.finishTimeMs !== null) {
+        runner.targetSpeed = 0
+        continue
+      }
+      runner.targetSpeed =
+        elapsedMs >= runner.reactionDelayMs ? runner.cruiseSpeed : 0
+    }
+  }
+
+  function integrate(runner: Runner) {
+    if (runner.finishTimeMs !== null) {
+      runner.distance = FINISH_M
+      runner.speed = 0
+      runner.targetSpeed = 0
+      return
+    }
+
+    if (runner.speed < runner.targetSpeed) {
+      runner.speed = Math.min(runner.targetSpeed, runner.speed + ACCEL * DT)
+    } else if (runner.speed > runner.targetSpeed) {
+      runner.speed = Math.max(runner.targetSpeed, runner.speed - DECEL * DT)
+    }
+
+    const nextDistance = runner.distance + runner.speed * DT
+    if (nextDistance >= FINISH_M && runner.speed > 0) {
+      const remain = FINISH_M - runner.distance
+      const frac = remain / (runner.speed * DT)
+      runner.finishTimeMs = elapsedMs + frac * (DT * 1000)
+      runner.distance = FINISH_M
+      runner.speed = 0
+      runner.targetSpeed = 0
+      return
+    }
+    runner.distance = nextDistance
+  }
 
   function acceptStride(stride: Stride) {
-    if (player.finishTime !== null) return;
-    if (lastStrideTMs !== null) {
-        const gap = stride.tMs - lastStrideTMs;
-        if (gap >= 120 && gap <= 650) {
-            gaps.push(gap);
-            if (gaps.length > 4) gaps.shift();
-        } else {
-            gaps = []; // new sequence, so cadence falls back to 1.6
-        }
+    if (!running) return
+    if (player().finishTimeMs !== null) return
+
+    if (lastStrideMs !== null) {
+      const gap = stride.tMs - lastStrideMs
+      if (gap > 0) {
+        strideGapsMs.push(gap)
+        while (strideGapsMs.length > 4) strideGapsMs.shift()
+        cadence = 1000 / mean(strideGapsMs)
+      }
+    } else {
+      cadence = DEFAULT_CADENCE
     }
-    lastStrideTMs = stride.tMs;
-    lastStrideAt = elapsed * 1000;
-  }
-
-  function cadence(): number {
-    if (gaps.length === 0) return FIRST_CADENCE;
-    const meanGapMs = gaps.reduce((a, b) => a + b, 0) / gaps.length;
-    return 1000 / meanGapMs;
-  }
-
-  function approach(speed: number, target: number): number {
-    if (speed < target) return Math.min(target, speed + ACCEL * DT);
-    return Math.max(target, speed - DECEL * DT);
-  }
-
-  function advance(r: Runner) {
-    const prev = r.distance;
-    r.distance += r.speed * DT;
-    if (r.distance >= FINISH_M && r.finishTime === null) {
-      const fraction = (FINISH_M - prev) / (r.distance - prev);
-      r.finishTime = elapsed + fraction * DT; // exact crossing time
-      r.distance = FINISH_M;
-    }
+    lastStrideMs = stride.tMs
+    refreshPlayerTarget()
   }
 
   function step() {
-    if (player.finishTime === null) {
-      const active = lastStrideAt !== null && elapsed * 1000 - lastStrideAt <= STALL_MS;
-      const target = active ? Math.min(MAX_SPEED, CADENCE_GAIN * cadence()) : 0;
-      player.speed = approach(player.speed, target);
-      advance(player);
-    }
-    rivals.forEach((r, i) => {
-      if (r.finishTime !== null) return;
-      const spec = rivalSpecs[i];
-      const target = elapsed >= spec.reaction ? spec.target : 0;
-      r.speed = approach(r.speed, target);
-      advance(r);
-    });
-    elapsed += DT;
+    if (!running) return
+    refreshPlayerTarget()
+    refreshRivalTargets()
+    for (const runner of runners) integrate(runner)
+    elapsedMs += DT * 1000
   }
 
-  function playerPlace(): number {
-    const pf = player.finishTime;
-    if (pf !== null) {
-      // rank by finish time; within 0.01 s counts as a tie
-      return 1 + rivals.filter(r => r.finishTime !== null && pf - r.finishTime > 0.01).length;
-    }
-    return 1 + rivals.filter(r => r.finishTime !== null || r.distance > player.distance).length;
-  }
-
-  function snapshot() {
-    return {
-      elapsed: player.finishTime ?? elapsed,
-      player: { ...player },
-      rivals: rivals.map(r => ({ ...r })),
-      place: playerPlace(),
-      finishTimes: [player, ...rivals].map(r => r.finishTime).filter((t): t is number => t !== null),
-    };
+  function start() {
+    running = true
+    elapsedMs = 0
   }
 
   function reset() {
-    elapsed = 0;
-    player = { distance: 0, speed: 0, finishTime: null };
-    rivals = rivalSpecs.map(() => ({ distance: 0, speed: 0, finishTime: null }));
-    lastStrideTMs = null; lastStrideAt = null; gaps = [];
+    running = false
+    elapsedMs = 0
+    lastStrideMs = null
+    strideGapsMs.length = 0
+    cadence = 0
+    for (const runner of runners) {
+      runner.distance = 0
+      runner.speed = 0
+      runner.targetSpeed = 0
+      runner.finishTimeMs = null
+    }
   }
 
-  return { acceptStride, step, snapshot, reset };
+  function snapshot(): SprintSnapshot {
+    const places = rankPlaces(runners, elapsedMs)
+    const me = player()
+    return {
+      running,
+      elapsedMs,
+      place: places.get('player') ?? null,
+      playerFinished: me.finishTimeMs !== null,
+      allFinished: runners.every((runner) => runner.finishTimeMs !== null),
+      runners: runners.map((runner) => ({
+        id: runner.id,
+        distance: runner.distance,
+        speed: runner.speed,
+        finishTimeMs: runner.finishTimeMs,
+      })),
+    }
+  }
+
+  return { acceptStride, step, start, reset, snapshot }
 }
+
+export type SprintRace = ReturnType<typeof createSprintRace>

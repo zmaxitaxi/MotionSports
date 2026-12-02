@@ -1,20 +1,32 @@
 # Sprint
 
-A 100 m race against two computer runners. Pump your arms (or press A / D) to run.
+Playable 100 m race against two computer runners. Pump your arms (or press **A** / **D**) to run.
+
+## Play on your Mac
+
+From the repo root on branch `codex/sprint`:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [http://127.0.0.1:5179](http://127.0.0.1:5179) in Chrome → **Ready** → alternate **A** and **D**.
+
+Standalone Vite entry: `/src/sports/sprint/dev/`
+
+```sh
+npm test
+npm run build
+```
 
 ## Files
-- `race.ts`: race simulation (speed from stride cadence, rivals, finish times, place)
-- `motion.ts`: turns wrist movement or A/D key presses into strides
-- `SprintScene.tsx`: race screen (coming once the starter app lands)
-- `dev/index.html`: standalone test page at `/src/sports/sprint/dev/` (coming soon)
 
-## Controls
-- Camera: alternate raising your left and right wrist, like running arms
-- Keyboard: alternate A (left) and D (right)
-- Strides must alternate sides and come 120–650 ms apart to count
-
-## Status
-- [x] Race logic
-- [x] Stride detection
-- [ ] Tests (`tests/sprint.test.ts`)
-- [ ] Scene and standalone dev page
+| File | Role |
+| --- | --- |
+| `motion.ts` | Wrist / keyboard stride recognizer |
+| `race.ts` | 100 m simulation + rivals |
+| `SprintScene.tsx` | 3D track + athletes |
+| `SprintApp.tsx` | Ready → countdown → race → finish |
+| `dev/` | Standalone preview entry |
+| `tests/sprint.test.ts` | Plan edge-case coverage |
