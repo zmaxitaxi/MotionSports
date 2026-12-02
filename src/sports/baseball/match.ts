@@ -17,6 +17,8 @@ export type BaseballSnapshot = {
   homeRuns: number
   message: string
   over: boolean
+  /** Ideal contact marker 0..1 for UI */
+  sweetSpot: number
 }
 
 /**
@@ -24,6 +26,7 @@ export type BaseballSnapshot = {
  * Perfect timing → home run; worse timing → shorter hits / miss.
  */
 export function createBaseballMatch() {
+  const sweetSpot = 0.88
   let phase: BaseballSnapshot['phase'] = 'wait'
   let ballT = 0
   let ball = { x: 0, y: 1.1, z: 18 }
@@ -36,10 +39,12 @@ export function createBaseballMatch() {
   let homeRuns = 0
   let message = 'You are the BATTER — time your swing!'
   let over = false
-  let waitTimer = 0.7
+  let waitTimer = 0.55
   let resultTimer = 0
   let pitchLane = 0
   let swung = false
+  /** If the player swings just before the pitch, fire at first frame of pitch. */
+  let queuedSwing: number | null = null
 
   function ballAt(t: number) {
     const z = 18 - t * 18.4
@@ -48,12 +53,17 @@ export function createBaseballMatch() {
     return { x, y, z }
   }
 
-  function grade(offset: number): { quality: HitQuality; distanceFt: number; points: number } {
+  function grade(offset: number): {
+    quality: HitQuality
+    distanceFt: number
+    points: number
+  } {
     const abs = Math.abs(offset)
-    if (abs > 0.22) return { quality: 'miss', distanceFt: 0, points: 0 }
-    if (abs > 0.14) return { quality: 'foul', distanceFt: 12 + Math.random() * 10, points: 5 }
-    if (abs > 0.08) return { quality: 'weak', distanceFt: 90 + (0.08 - (abs - 0.08)) * 400, points: 25 }
-    if (abs > 0.035) return { quality: 'solid', distanceFt: 220 + (0.08 - abs) * 900, points: 60 }
+    // Wider windows so webcam latency still feels fair.
+    if (abs > 0.28) return { quality: 'miss', distanceFt: 0, points: 0 }
+    if (abs > 0.18) return { quality: 'foul', distanceFt: 15 + Math.random() * 12, points: 5 }
+    if (abs > 0.1) return { quality: 'weak', distanceFt: 100 + (0.18 - abs) * 500, points: 25 }
+    if (abs > 0.045) return { quality: 'solid', distanceFt: 240 + (0.1 - abs) * 1200, points: 60 }
     return { quality: 'perfect', distanceFt: 420 + Math.random() * 40, points: 100 }
   }
 
@@ -64,7 +74,7 @@ export function createBaseballMatch() {
     }
     phase = 'pitch'
     ballT = 0
-    pitchLane = (Math.random() * 0.7 - 0.35)
+    pitchLane = Math.random() * 0.7 - 0.35
     ball = ballAt(0)
     swing = 0
     timing = null
@@ -72,6 +82,12 @@ export function createBaseballMatch() {
     distanceFt = 0
     swung = false
     message = 'Pitch on the way — swing at the plate!'
+    if (queuedSwing != null) {
+      const power = queuedSwing
+      queuedSwing = null
+      // Early queue counts as slightly early contact.
+      swingBat(power, -0.12)
+    }
   }
 
   function finish() {
@@ -105,12 +121,21 @@ export function createBaseballMatch() {
               : 'Swing and a miss!'
   }
 
-  function swingBat(power = 1) {
-    if (phase !== 'pitch' || swung || over) return false
+  function swingBat(power = 1, forcedOffset?: number) {
+    if (over) return false
+
+    // Queue during the short wait so early Space / arm pumps still count.
+    if (phase === 'wait') {
+      queuedSwing = Math.max(0.7, Math.min(1.2, power))
+      swing = queuedSwing
+      message = 'Swing loaded — pitch incoming!'
+      return true
+    }
+
+    if (phase !== 'pitch' || swung) return false
     swung = true
     swing = Math.max(0.7, Math.min(1, power))
-    // Ideal contact near t=0.92 (ball almost at plate).
-    const offset = ballT - 0.92
+    const offset = forcedOffset ?? ballT - sweetSpot
     resolveSwing(offset)
     return true
   }
@@ -131,7 +156,8 @@ export function createBaseballMatch() {
         if (pitchesLeft <= 0) finish()
         else {
           phase = 'wait'
-          waitTimer = 0.55
+          waitTimer = 0.45
+          queuedSwing = null
           message = 'Get ready — next pitch!'
           ball = { x: 0, y: 1.1, z: 18 }
         }
@@ -141,10 +167,11 @@ export function createBaseballMatch() {
 
     if (phase !== 'pitch') return
 
-    ballT = Math.min(1.15, ballT + DT / 1.05)
+    // ~1.25s pitch so humans can react.
+    ballT = Math.min(1.2, ballT + DT / 1.25)
     ball = ballAt(Math.min(1, ballT))
-    if (ballT >= 1.05 && !swung) {
-      resolveSwing(0.35)
+    if (ballT >= 1.12 && !swung) {
+      resolveSwing(0.4)
     }
   }
 
@@ -161,10 +188,11 @@ export function createBaseballMatch() {
     homeRuns = 0
     message = 'You are the BATTER — time your swing!'
     over = false
-    waitTimer = 0.7
+    waitTimer = 0.55
     resultTimer = 0
     pitchLane = 0
     swung = false
+    queuedSwing = null
   }
 
   function snapshot(): BaseballSnapshot {
@@ -181,6 +209,7 @@ export function createBaseballMatch() {
       homeRuns,
       message,
       over,
+      sweetSpot,
     }
   }
 

@@ -12,14 +12,22 @@ import { BaseballScene } from './BaseballScene'
 
 type Props = { onBack?: () => void; character?: MiiCharacter }
 
+/** Detect a bat swing from either wrist — horizontal whip or fast lift. */
 function poseSwing(frame: MotionFrame): number | null {
-  const rw = frame.joints.rightWrist
-  const lw = frame.joints.leftWrist
-  const wrist = rw && rw.confidence > 0.25 ? rw : lw
-  if (!wrist || wrist.confidence < 0.25) return null
-  const speed = Math.hypot(wrist.velocity.x, wrist.velocity.y)
-  if (speed < 1.15) return null
-  return Math.min(1.2, 0.55 + speed * 0.25)
+  const wrists = [frame.joints.rightWrist, frame.joints.leftWrist]
+  let best = 0
+  for (const wrist of wrists) {
+    if (!wrist || wrist.confidence < 0.18) continue
+    const horiz = Math.abs(wrist.velocity.x)
+    const vert = Math.abs(wrist.velocity.y)
+    const speed = Math.hypot(wrist.velocity.x, wrist.velocity.y)
+    // Horizontal cut is the classic bat swing; vertical still counts.
+    const score = Math.max(speed, horiz * 1.15, vert * 0.9)
+    if (score > best) best = score
+  }
+  // Lower threshold — webcam velocities are often modest.
+  if (best < 0.55) return null
+  return Math.min(1.2, 0.5 + best * 0.35)
 }
 
 export function BaseballApp({ onBack, character }: Props) {
@@ -27,30 +35,48 @@ export function BaseballApp({ onBack, character }: Props) {
   const match = useRef(createBaseballMatch())
   const [phase, setPhase] = useState<'ready' | 'play' | 'finish'>('ready')
   const [snap, setSnap] = useState<BaseballSnapshot>(match.current.snapshot())
+  const phaseRef = useRef(phase)
+  phaseRef.current = phase
   const lastSwing = useRef(0)
   const lastQuality = useRef<string | null>(null)
+
+  const trySwing = (power: number) => {
+    if (phaseRef.current !== 'play') return false
+    if (performance.now() - lastSwing.current < 280) return false
+    const ok = match.current.swingBat(power)
+    if (ok) {
+      lastSwing.current = performance.now()
+      playCue('whoosh')
+      setSnap(match.current.snapshot())
+    }
+    return ok
+  }
 
   const session = useMotionSession({
     autoStart: true,
     onFrame: (frame) => {
-      if (phase !== 'play') return
+      if (phaseRef.current !== 'play') return
       const power = poseSwing(frame)
-      if (power && performance.now() - lastSwing.current > 450) {
-        lastSwing.current = performance.now()
-        if (match.current.swingBat(power)) playCue('whoosh')
-      }
+      if (power) trySwing(power)
     },
   })
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || phase !== 'play') return
+      if (phaseRef.current !== 'play') return
+      if (event.repeat) return
+      const swingKey =
+        event.code === 'Space' ||
+        event.key === ' ' ||
+        event.key.toLowerCase() === 'k' ||
+        event.key.toLowerCase() === 'j'
+      if (!swingKey) return
       event.preventDefault()
-      if (match.current.swingBat(1)) playCue('whoosh')
+      trySwing(1)
     }
     window.addEventListener('keydown', down)
     return () => window.removeEventListener('keydown', down)
-  }, [phase])
+  }, [])
 
   useEffect(() => {
     if (phase !== 'play') return
@@ -66,10 +92,12 @@ export function BaseballApp({ onBack, character }: Props) {
       if (next.quality && next.quality !== lastQuality.current) {
         lastQuality.current = next.quality
         if (next.quality === 'perfect') playCue('homeRun')
-        else if (next.quality === 'miss' || next.quality === 'foul') playCue('whoosh')
+        else if (next.quality === 'miss' || next.quality === 'foul') playCue('villager')
         else playCue('bat')
       }
-      if (next.phase === 'wait' || next.phase === 'pitch') lastQuality.current = null
+      if (next.phase === 'wait' || next.phase === 'pitch') {
+        if (next.phase === 'wait') lastQuality.current = null
+      }
       setSnap(next)
       if (next.over) {
         setPhase('finish')
@@ -93,6 +121,13 @@ export function BaseballApp({ onBack, character }: Props) {
     playCue('go')
   }
 
+  const contactHint =
+    snap.phase === 'pitch'
+      ? `Ball ${Math.round(snap.ballT * 100)}% · sweet spot ~${Math.round(snap.sweetSpot * 100)}%`
+      : snap.phase === 'wait'
+        ? 'Get ready — you can preload a swing'
+        : snap.message
+
   return (
     <div className="wii-shell">
       <div className="wii-stage">
@@ -114,7 +149,7 @@ export function BaseballApp({ onBack, character }: Props) {
           {phase === 'play' && (
             <RoleBanner
               title="THE BATTER"
-              detail="Swing when the ball reaches the plate"
+              detail="Whip your arms or press Space / K when the ball reaches you"
               tone="bat"
             />
           )}
@@ -141,15 +176,20 @@ export function BaseballApp({ onBack, character }: Props) {
               video={session.previewVideo}
               tracking={session.tracking}
               joints={session.overlayJoints}
-              tip="Swing your arms · Space"
+              tip={
+                session.inputMode === 'keyboard'
+                  ? 'Space or K to swing'
+                  : 'Whip arms across · or Space'
+              }
             />
             <div className="wii-panel">
               {phase === 'ready' && (
                 <>
                   <p>
-                    You are always the <strong>batter</strong>. Watch the pitch,
-                    then swing (webcam arm whip or Space). Better timing sends
-                    the ball farther — perfect timing is a home run.
+                    You are always the <strong>batter</strong>. When the pitch
+                    comes in, whip your arms (or hit <strong>Space</strong> /{' '}
+                    <strong>K</strong>). Better timing = farther hit. Perfect =
+                    home run.
                   </p>
                   <div className="wii-actions">
                     <button
@@ -175,9 +215,24 @@ export function BaseballApp({ onBack, character }: Props) {
                       Ready!
                     </button>
                   </div>
+                  {session.cameraError && (
+                    <p className="wii-error">{session.cameraError}</p>
+                  )}
                 </>
               )}
-              {phase === 'play' && <p>{snap.message}</p>}
+              {phase === 'play' && (
+                <>
+                  <p>{snap.message}</p>
+                  <p className="wii-meta">{contactHint}</p>
+                  <button
+                    type="button"
+                    className="wii-btn wii-btn-primary"
+                    onClick={() => trySwing(1)}
+                  >
+                    Swing!
+                  </button>
+                </>
+              )}
               {phase === 'finish' && (
                 <>
                   <p>

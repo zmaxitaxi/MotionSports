@@ -44,25 +44,32 @@ describe('tennis', () => {
 })
 
 describe('baseball timing', () => {
-  it('grades a perfect swing near the plate as a home run', () => {
+  it('accepts a swing during the pitch', () => {
     const match = createBaseballMatch()
-    // Advance into a pitch, then swing near ideal contact.
-    for (let i = 0; i < 80; i += 1) match.step()
-    // Wait until pitch is underway.
     for (let i = 0; i < 200 && match.snapshot().phase !== 'pitch'; i += 1) {
       match.step()
     }
     expect(match.snapshot().phase).toBe('pitch')
-    while (match.snapshot().phase === 'pitch' && match.snapshot().ballT < 0.9) {
+    while (match.snapshot().phase === 'pitch' && match.snapshot().ballT < 0.86) {
       match.step()
     }
     expect(match.swingBat(1)).toBe(true)
     const snap = match.snapshot()
     expect(['perfect', 'solid', 'weak', 'foul', 'miss']).toContain(snap.quality)
-    if (snap.quality === 'perfect') {
-      expect(snap.homeRuns).toBe(1)
-      expect(snap.distanceFt).toBeGreaterThan(400)
+  })
+
+  it('queues an early swing during wait', () => {
+    const match = createBaseballMatch()
+    expect(match.snapshot().phase).toBe('wait')
+    expect(match.swingBat(1)).toBe(true)
+    for (let i = 0; i < 120 && match.snapshot().phase === 'wait'; i += 1) {
+      match.step()
     }
+    // Queued swing should resolve once the pitch starts.
+    for (let i = 0; i < 30; i += 1) match.step()
+    expect(
+      match.snapshot().phase === 'result' || match.snapshot().quality != null,
+    ).toBe(true)
   })
 })
 

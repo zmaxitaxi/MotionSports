@@ -839,3 +839,10 @@ body {
     transform: translateX(-50%) translateY(0) scale(1);
   }
 }
+
+.wii-meta {
+  margin: 0.35rem 0 0.7rem;
+  font-weight: 700;
+  opacity: 0.75;
+  font-size: 0.92rem;
+}
