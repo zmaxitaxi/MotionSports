@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Athlete } from './Athlete'
 import { FINISH_M, TRACK_LENGTH, TRACK_SCALE } from './constants'
@@ -89,6 +90,11 @@ function DistancePosts() {
 function Track() {
   return (
     <group>
+      {/* Huge ground so the grass meets the sky without a hard cut. */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.04, -TRACK_LENGTH / 2]} receiveShadow>
+        <circleGeometry args={[120, 48]} />
+        <meshStandardMaterial color="#8fe36a" />
+      </mesh>
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, -0.02, -TRACK_LENGTH / 2]}
@@ -161,11 +167,24 @@ function Skyfield() {
 
 function CameraRig({ playerDistance }: { playerDistance: number }) {
   const camera = useThree((state) => state.camera)
+  const lastDistance = useRef(playerDistance)
   useFrame(() => {
     const targetZ = -playerDistance * TRACK_SCALE
-    camera.position.x += (0 - camera.position.x) * 0.08
-    camera.position.y += (5.4 - camera.position.y) * 0.08
-    camera.position.z += (targetZ + 8.2 - camera.position.z) * 0.12
+    const desired = {
+      x: 0,
+      y: 5.4,
+      z: targetZ + 8.2,
+    }
+    // Snap instantly on reset / Play Again so the view doesn't whip back.
+    const resetJump = lastDistance.current - playerDistance > 8
+    lastDistance.current = playerDistance
+    if (resetJump) {
+      camera.position.set(desired.x, desired.y, desired.z)
+    } else {
+      camera.position.x += (desired.x - camera.position.x) * 0.08
+      camera.position.y += (desired.y - camera.position.y) * 0.08
+      camera.position.z += (desired.z - camera.position.z) * 0.12
+    }
     camera.lookAt(0, 1.25, targetZ - 5)
   })
   return null
