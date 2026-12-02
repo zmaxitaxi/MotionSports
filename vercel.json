@@ -28,6 +28,14 @@
     {
       "source": "/src/sports/boxing/dev/",
       "destination": "/src/sports/boxing/dev/index.html"
+    },
+    {
+      "source": "/src/sports/swordplay",
+      "destination": "/src/sports/swordplay/index.html"
+    },
+    {
+      "source": "/src/sports/swordplay/",
+      "destination": "/src/sports/swordplay/index.html"
     }
   ]
 }

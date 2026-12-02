@@ -9,12 +9,25 @@ export type GripSample = {
   confidence: number
   points: Vec2[]
   pinchGap?: number
+  palmUp?: boolean
 }
 
 type FingerJoint = Vec2 & { z: number }
 type GestureLabel = { categoryName: string; score: number }
 
 const distance = (a: FingerJoint, b: FingerJoint) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+
+export function facesUp(joints: readonly FingerJoint[], side: Side): boolean {
+  const wrist = joints[0]
+  const index = joints[5]
+  const pinky = joints[17]
+  if (!wrist || !index || !pinky) return false
+  const ax = index.x - wrist.x, ay = index.y - wrist.y, az = index.z - wrist.z
+  const bx = pinky.x - wrist.x, by = pinky.y - wrist.y, bz = pinky.z - wrist.z
+  const up = (az * bx - ax * bz) * (side === 'right' ? 1 : -1)
+  const normalLength = Math.hypot(ay * bz - az * by, up, ax * by - ay * bx)
+  return normalLength > 0 && up / normalLength >= 0.55
+}
 
 export function classifyGrip(joints: readonly FingerJoint[], gesture?: GestureLabel): Pick<GripSample, 'state' | 'confidence' | 'pinchGap'> {
   const wrist = joints[0]
@@ -115,9 +128,10 @@ function handSampler(recognizer: Recognizer) {
       }
       if (selected < 0) return { tMs: sample.tMs, state: 'unknown', confidence: 0, points: [] }
       const landmarks = result.landmarks[selected]
-      const grip = classifyGrip(result.worldLandmarks?.[selected] ?? landmarks, result.gestures[selected]?.[0])
+      const geometry = result.worldLandmarks?.[selected] ?? landmarks
+      const grip = classifyGrip(geometry, result.gestures[selected]?.[0])
       const points = landmarks.map(point => ({ x: 1 - (x + edge * point.x) / w, y: (y + edge * point.y) / h }))
-      return { tMs: sample.tMs, ...grip, points }
+      return { tMs: sample.tMs, ...grip, points, palmUp: grip.state === 'open' && facesUp(geometry, hand) }
     },
   }
 }

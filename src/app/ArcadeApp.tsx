@@ -94,6 +94,11 @@ export function ArcadeApp() {
           <span className="arcade-card-blurb">Match the outline before the camera scans your pose.</span>
           <span className="arcade-card-go">Play</span>
         </a>
+        <a className="arcade-card arcade-card-swordplay" href={`${import.meta.env.BASE_URL}src/sports/swordplay/`}>
+          <span className="arcade-card-title">Swordplay</span>
+          <span className="arcade-card-blurb">Swing, block, and knock your rival into the water. Best of three.</span>
+          <span className="arcade-card-go">Play</span>
+        </a>
         <a className="arcade-card arcade-card-core" href={`${import.meta.env.BASE_URL}core/`}>
           <span className="arcade-card-title">Motion Sports Arcade</span>
           <span className="arcade-card-blurb">Play Bowling, Archery, the solo sports, and the local championship with your avatar.</span>

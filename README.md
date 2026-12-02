@@ -15,6 +15,7 @@ Wii Sports–style webcam games in the browser.
 | **Boxing** | A 30-second bout with webcam footwork and guard. Use WASD, Space, Shift, and Left/Right in keyboard mode. |
 | **Baseball** | Eight pitches. Swing across your body with your batting hand, or press Space in the timing zone. |
 | **Human Tetris** | Match each full-body outline before the camera scans and scores the pose. |
+| **Swordplay** | Best-of-three ring-outs. Sweep your wrist to swing, and use an open palm or side-by-side fists to block. Space and Shift also work. |
 
 ## Play on your Mac
 

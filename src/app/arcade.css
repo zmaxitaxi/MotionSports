@@ -7,6 +7,8 @@
   gap: 1.4rem;
 }
 
+body:has(.arcade-shell) { overflow: auto; }
+
 .arcade-hero h1 {
   margin: 0;
   font-family: Fredoka, sans-serif;
@@ -99,5 +101,10 @@
 .arcade-card-core {
   --card-accent: #277b75;
   grid-column: 1 / -1;
+  text-decoration: none;
+}
+
+.arcade-card-swordplay {
+  --card-accent: #3475ab;
   text-decoration: none;
 }

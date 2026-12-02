@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Swordplay · Motion Sports</title>
+  <link rel="icon" href="%BASE_URL%favicon.svg">
+  <script type="module" src="./main.ts"></script>
+</head>
+<body class="ms-console">
+  <main class="swordplay-screen">
+    <header class="ms-header">
+      <a href="%BASE_URL%" class="ms-brand" aria-label="Back to Sports Plaza"><span class="ms-wordmark">Motion <em>Sports</em></span></a>
+      <button class="button" id="camera" type="button" aria-pressed="false">Enable camera</button>
+    </header>
+    <h1>Swordplay</h1>
+    <section class="arena" aria-label="Swordplay arena">
+      <canvas aria-label="Circular dueling platform above water" tabindex="-1"></canvas>
+      <div class="hud">
+        <div class="team blue" id="blue-score" role="group" aria-label="You, 0 round wins">You <span aria-hidden="true"><i></i><i></i></span></div>
+        <div class="clock"><output id="timer" aria-label="Seconds remaining">45</output><span id="round">Round 1</span></div>
+        <div class="team red" id="red-score" role="group" aria-label="Rival, 0 round wins"><span aria-hidden="true"><i></i><i></i></span> Rival</div>
+      </div>
+      <video id="preview" autoplay muted playsinline hidden aria-label="Mirrored webcam preview"></video>
+      <p id="cue" hidden></p>
+      <div class="overlay" id="overlay">
+        <div class="panel">
+          <h2 id="headline">Ready to duel?</h2>
+          <p id="summary">Win two rounds by knocking your rival into the water.</p>
+          <div class="panel-actions">
+            <button class="button button-primary" id="start" type="button">Start duel</button>
+            <button class="button" id="setup-camera" type="button" aria-pressed="false">Enable camera</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="controls" aria-label="Duel controls">
+      <button class="button" id="swing" type="button"><kbd>Space</kbd> Swing</button>
+      <button class="button" id="guard" type="button"><kbd>Shift</kbd> Hold to block</button>
+    </div>
+    <ul id="camera-guide" class="camera-guide" hidden>
+      <li><strong>Swing</strong> Sweep your right wrist sideways or up or down.</li>
+      <li><strong>Block</strong> Hold one open hand palm-up, or put both fists side by side.</li>
+    </ul>
+    <p id="status" role="status"></p>
+  </main>
+</body>
+</html>
