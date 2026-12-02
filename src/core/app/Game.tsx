@@ -221,7 +221,6 @@ export default function Game({
     function update(now: number) {
       if (!round) return
       const elapsedMs = lastFrame ? now - lastFrame : 0
-      const delta = Math.min(0.075, elapsedMs / 1000)
       lastFrame = now
       const visible = document.visibilityState === 'visible'
       const camera = readPose()
@@ -230,7 +229,7 @@ export default function Game({
         stalled = stalledNow
         setCameraStalled(stalledNow)
       }
-      if (visible && !paused) round.advance(delta)
+      if (visible && !paused) round.advance(elapsedMs / 1000)
       const cameraMode = inputMode === 'camera'
       const fresh = visible && camera && now - camera.sample.tMs < FRESH_POSE_MS
       let motion: MotionFrame | null = null
@@ -302,8 +301,8 @@ export default function Game({
         const label = spin === 0 ? 'Straight' : `${spin < 0 ? 'Left' : 'Right'} ${Math.round(Math.abs(spin) * 100)}%`
         if (hookValue.current.textContent !== label) hookValue.current.textContent = label
       }
-      if (monitor && delta > 0 && visible) {
-        frameTimes.push(delta * 1000)
+      if (monitor && elapsedMs > 0 && visible) {
+        frameTimes.push(elapsedMs)
         if (now - reportAt > 1000) {
           const ms = percentile(frameTimes, 0.5)
           const model = modelTimes.length ? Math.round(percentile(modelTimes, 0.95)) + ' ms' : '–'
@@ -317,8 +316,11 @@ export default function Game({
       }
       handle = requestAnimationFrame(update)
     }
+    function resetFrameClock() { lastFrame = 0 }
+    document.addEventListener('visibilitychange', resetFrameClock)
     handle = requestAnimationFrame(update)
     return () => {
+      document.removeEventListener('visibilitychange', resetFrameClock)
       cancelAnimationFrame(handle)
       keyboard.reset()
       sportInput.current.fire = null

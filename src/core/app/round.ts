@@ -118,8 +118,9 @@ export function createRound(
           if (flightElapsed >= flight.flightTime) resolve({ turnId, attempt: attempts.length, sport: 'archery', ringScore: flight.score })
         }
       } else if (phase === 'feedback') {
-        feedbackTime += delta
-        const duration = feedback?.completedFrame !== undefined ? 2.5 : feedback?.celebration ? 1.12 : 0.73
+        const frameRecap = feedback?.completedFrame !== undefined
+        feedbackTime += frameRecap ? dt : delta
+        const duration = frameRecap ? 3 : feedback?.celebration ? 1.12 : 0.73
         if (feedbackTime < duration) return
         if (card?.complete || (!bowling && attempts.length === 3)) {
           phase = 'finished'

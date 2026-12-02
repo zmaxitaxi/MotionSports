@@ -38,7 +38,7 @@ describe('ten-frame bowling score', () => {
     expect(() => addDelivery([...firstNine, 10, 7], 4)).toThrow(RangeError)
   })
 
-  it('starts the avatar recap once per frame and finishes after tenth-frame fill balls', async () => {
+  it('recaps each completed frame for three seconds and finishes after tenth-frame fill balls', async () => {
     const rolls = [0, 10, 6, 1, ...Array(7).fill(10), 10, 7, 3]
     let delivered = 0
     const world = createBowlingWorld(await loadRapier())
@@ -61,10 +61,13 @@ describe('ten-frame bowling score', () => {
           recaps.push(feedback.completedFrame)
           expect(round.frameRecapElapsed()).toBe(0)
           expect(round.bowlingLane()).toBe(.22)
-          for (let i = 0; i < 20; i++) round.advance(.075)
+          for (let i = 0; i < 11; i++) round.advance(.25)
           expect(round.phase()).toBe('feedback')
-        } else expect(round.frameRecapElapsed()).toBeNull()
-        for (let i = 0; i < 40 && round.phase() === 'feedback'; i++) round.advance(.075)
+          round.advance(.25)
+        } else {
+          expect(round.frameRecapElapsed()).toBeNull()
+          for (let i = 0; i < 16 && round.phase() === 'feedback'; i++) round.advance(.075)
+        }
         expect(round.frameRecapElapsed()).toBeNull()
       }
       expect(recaps).toEqual(Array.from({ length: 10 }, (_, i) => i + 1))
@@ -76,6 +79,22 @@ describe('ten-frame bowling score', () => {
       world.dispose()
       vi.unstubAllGlobals()
     }
+  })
+
+  it('shows the full scorecard in the recap and highlights the next frame', () => {
+    const html = renderToStaticMarkup(createElement(ScoreOverlay, {
+      sport: 'bowling',
+      snapshot: { phase: 'feedback', attempt: 2, attempts: [7, 2], score: 9,
+        feedback: { title: '2 pins', detail: '', celebration: false, completedFrame: 1 } },
+    }))
+    expect(html).toContain('class="ms-score-stack" data-frame-recap="true"')
+    expect(html).toContain('Frame 1 complete')
+    expect(html).toContain('Frame 2/10')
+    expect(html).toContain('Score <b>9</b>')
+    expect(html).toContain('Frame 1, 7 2, cumulative score 9')
+    expect(html).toContain('data-current="true" aria-label="Frame 2, unplayed"')
+    expect(html.match(/aria-label="Bowling frame scores"/g)).toHaveLength(1)
+    expect(html.match(/<li /g)).toHaveLength(10)
   })
 
   it.each([
