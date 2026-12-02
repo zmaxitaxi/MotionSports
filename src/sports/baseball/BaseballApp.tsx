@@ -12,20 +12,22 @@ import { BaseballScene } from './BaseballScene'
 
 type Props = { onBack?: () => void; character?: MiiCharacter }
 
-/** Detect a bat swing from either wrist — horizontal whip or fast lift. */
+/** Right-handed swing: prefer the right wrist whipping across. */
 function poseSwing(frame: MotionFrame): number | null {
-  const wrists = [frame.joints.rightWrist, frame.joints.leftWrist]
+  const wrists = [
+    { joint: frame.joints.rightWrist, weight: 1.25 },
+    { joint: frame.joints.leftWrist, weight: 0.85 },
+  ]
   let best = 0
-  for (const wrist of wrists) {
+  for (const entry of wrists) {
+    const wrist = entry.joint
     if (!wrist || wrist.confidence < 0.18) continue
     const horiz = Math.abs(wrist.velocity.x)
     const vert = Math.abs(wrist.velocity.y)
     const speed = Math.hypot(wrist.velocity.x, wrist.velocity.y)
-    // Horizontal cut is the classic bat swing; vertical still counts.
-    const score = Math.max(speed, horiz * 1.15, vert * 0.9)
+    const score = Math.max(speed, horiz * 1.2, vert * 0.85) * entry.weight
     if (score > best) best = score
   }
-  // Lower threshold — webcam velocities are often modest.
   if (best < 0.55) return null
   return Math.min(1.2, 0.5 + best * 0.35)
 }
@@ -38,7 +40,8 @@ export function BaseballApp({ onBack, character }: Props) {
   const phaseRef = useRef(phase)
   phaseRef.current = phase
   const lastSwing = useRef(0)
-  const lastQuality = useRef<string | null>(null)
+  const lastPhase = useRef<string>('wait')
+  const lastContacted = useRef(false)
 
   const trySwing = (power: number) => {
     if (phaseRef.current !== 'play') return false
@@ -89,14 +92,19 @@ export function BaseballApp({ onBack, character }: Props) {
       for (let i = 0; i < steps; i += 1) match.current.step()
       if (steps > 0) last += steps * (1000 / 60)
       const next = match.current.snapshot()
-      if (next.quality && next.quality !== lastQuality.current) {
-        lastQuality.current = next.quality
-        if (next.quality === 'perfect') playCue('homeRun')
-        else if (next.quality === 'miss' || next.quality === 'foul') playCue('villager')
-        else playCue('bat')
+      if (next.contacted && !lastContacted.current) {
+        playCue(next.quality === 'foul' ? 'villager' : 'bat')
       }
-      if (next.phase === 'wait' || next.phase === 'pitch') {
-        if (next.phase === 'wait') lastQuality.current = null
+      lastContacted.current = next.contacted
+      if (next.phase === 'celebrate' && lastPhase.current !== 'celebrate') {
+        playCue('homeRun')
+      }
+      if (next.quality === 'miss' && lastPhase.current !== next.phase && next.phase === 'flight') {
+        playCue('villager')
+      }
+      lastPhase.current = next.phase
+      if (next.phase === 'wait') {
+        lastContacted.current = false
       }
       setSnap(next)
       if (next.over) {
@@ -122,11 +130,15 @@ export function BaseballApp({ onBack, character }: Props) {
   }
 
   const contactHint =
-    snap.phase === 'pitch'
-      ? `Ball ${Math.round(snap.ballT * 100)}% · sweet spot ~${Math.round(snap.sweetSpot * 100)}%`
-      : snap.phase === 'wait'
-        ? 'Get ready — you can preload a swing'
-        : snap.message
+    snap.phase === 'pitch' || snap.phase === 'swinging'
+      ? `Ball ${Math.round(Math.min(1, snap.ballT) * 100)}% in · swing ${Math.round(snap.swingProgress * 100)}%`
+      : snap.phase === 'flight' && snap.contacted
+        ? 'Tracking the ball…'
+        : snap.phase === 'celebrate'
+          ? 'Outta here!'
+          : snap.phase === 'wait'
+            ? 'Get ready — you can preload a swing'
+            : snap.message
 
   return (
     <div className="wii-shell">
@@ -146,10 +158,17 @@ export function BaseballApp({ onBack, character }: Props) {
             )}
           </header>
 
-          {phase === 'play' && (
+          {phase === 'play' && snap.phase === 'celebrate' && (
             <RoleBanner
-              title="THE BATTER"
-              detail="Whip your arms or press Space / K when the ball reaches you"
+              title="HOME RUN!"
+              detail="Tracked it all the way out of the park"
+              tone="bat"
+            />
+          )}
+          {phase === 'play' && snap.phase !== 'celebrate' && (
+            <RoleBanner
+              title="RIGHT-HANDED BATTER"
+              detail="Swing through the ball — misses sail past, hits get chased"
               tone="bat"
             />
           )}

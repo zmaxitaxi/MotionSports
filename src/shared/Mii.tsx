@@ -67,20 +67,21 @@ export function Mii({
         )
         handR.current.rotation.set(-0.3 - reach * 0.8, 0, -0.2 - dive * 0.4)
       } else if (gear === 'bat') {
-        // Big horizontal slash so a swing is unmistakable.
+        // Right-handed slash: bat starts over the right shoulder, rips across.
         const s = Math.max(0, Math.min(1, swing))
         handR.current.position.set(
-          0.55 - s * 1.15,
-          0.62 + s * 0.35,
-          0.25 + s * 0.85,
+          0.72 - s * 1.55,
+          0.85 - s * 0.05,
+          -0.05 + s * 1.15,
         )
         handR.current.rotation.set(
-          -0.2 - s * 0.9,
-          0.4 - s * 2.4,
-          -0.35 - s * 1.8,
+          -0.55 - s * 0.5,
+          0.85 - s * 2.8,
+          -0.2 - s * 2.1,
         )
-        group.current.rotation.y = rotationY - s * 1.15
-        group.current.rotation.z = -diveLean - s * 0.35
+        group.current.rotation.y = rotationY - s * 1.35
+        group.current.rotation.z = -diveLean - s * 0.45
+        group.current.position.x = position[0] + dive * 0.15 - s * 0.12
       } else {
         handR.current.position.set(0.48, 0.55 + swing * 0.35, 0.2 + swing * 0.35)
         handR.current.rotation.x = -0.4 - swing * 1.4
@@ -97,8 +98,9 @@ export function Mii({
         handL.current.rotation.set(-0.3 - reach * 0.8, 0, 0.2 - dive * 0.4)
       } else if (gear === 'bat') {
         const s = Math.max(0, Math.min(1, swing))
-        handL.current.position.set(-0.35 - s * 0.15, 0.5 + s * 0.1, 0.1)
-        handL.current.rotation.x = -0.15 + Math.sin(movePhase) * 0.1
+        // Lead (left) hand guides the barrel through the zone.
+        handL.current.position.set(-0.2 - s * 0.55, 0.62 + s * 0.2, 0.2 + s * 0.55)
+        handL.current.rotation.set(-0.2 - s * 0.6, 0.2 - s * 0.8, 0.25)
       } else {
         handL.current.position.set(-0.48, 0.55, 0.15)
         handL.current.rotation.x = -0.2 + Math.sin(movePhase) * 0.15

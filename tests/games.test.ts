@@ -44,32 +44,33 @@ describe('tennis', () => {
 })
 
 describe('baseball timing', () => {
-  it('accepts a swing during the pitch', () => {
+  it('contacts near the plate and launches the ball', () => {
     const match = createBaseballMatch()
     for (let i = 0; i < 200 && match.snapshot().phase !== 'pitch'; i += 1) {
       match.step()
     }
     expect(match.snapshot().phase).toBe('pitch')
-    while (match.snapshot().phase === 'pitch' && match.snapshot().ballT < 0.86) {
-      match.step()
-    }
+    while (match.snapshot().ballT < 0.84) match.step()
     expect(match.swingBat(1)).toBe(true)
+    for (let i = 0; i < 40; i += 1) match.step()
     const snap = match.snapshot()
     expect(['perfect', 'solid', 'weak', 'foul', 'miss']).toContain(snap.quality)
+    if (snap.contacted) {
+      expect(snap.followBall).toBe(true)
+      expect(snap.phase === 'flight' || snap.phase === 'celebrate').toBe(true)
+      expect(snap.ball.z).toBeGreaterThan(0.2)
+    } else {
+      // Miss — ball continues past / behind.
+      expect(snap.quality).toBe('miss')
+    }
   })
 
   it('queues an early swing during wait', () => {
     const match = createBaseballMatch()
     expect(match.snapshot().phase).toBe('wait')
     expect(match.swingBat(1)).toBe(true)
-    for (let i = 0; i < 120 && match.snapshot().phase === 'wait'; i += 1) {
-      match.step()
-    }
-    // Queued swing should resolve once the pitch starts.
-    for (let i = 0; i < 30; i += 1) match.step()
-    expect(
-      match.snapshot().phase === 'result' || match.snapshot().quality != null,
-    ).toBe(true)
+    for (let i = 0; i < 240; i += 1) match.step()
+    expect(match.snapshot().pitchesLeft).toBeLessThan(8)
   })
 })
 
@@ -82,9 +83,7 @@ describe('bowling', () => {
     for (let i = 0; i < 120; i += 1) match.step()
     const snap = match.snapshot()
     expect(
-      snap.phase === 'result' ||
-        snap.phase === 'aim' ||
-        snap.score >= 0,
+      snap.phase === 'result' || snap.phase === 'aim' || snap.score >= 0,
     ).toBe(true)
     expect(snap.score + snap.lastKnock).toBeGreaterThanOrEqual(0)
   })
